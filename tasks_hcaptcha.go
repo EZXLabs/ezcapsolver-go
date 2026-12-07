@@ -1,6 +1,9 @@
 package ezcapsolver
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // HCaptchaTask requests an HCaptcha pass.
 type HCaptchaTask struct {
@@ -34,6 +37,17 @@ func (t HCaptchaTask) MarshalJSON() ([]byte, error) {
 	type wire HCaptchaTask
 	return marshalWithExtra(wire(t), t.Extra)
 }
+
+// String renders the task with the proxy replaced, so %v and %+v keep its
+// credentials out of logs.
+func (t HCaptchaTask) String() string {
+	type plain HCaptchaTask // drops String, so printing it cannot recurse
+	t.Proxy = redactedOrEmpty(t.Proxy)
+	return fmt.Sprintf("HCaptchaTask%+v", plain(t))
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (t HCaptchaTask) GoString() string { return t.String() }
 
 // HCaptchaClassificationTask asks a worker to read one or more HCaptcha images.
 // It runs through the synchronous endpoint.

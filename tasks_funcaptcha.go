@@ -1,6 +1,9 @@
 package ezcapsolver
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // FunCaptchaTask requests a FunCaptcha (Arkose Labs) token.
 type FunCaptchaTask struct {
@@ -34,6 +37,17 @@ func (t FunCaptchaTask) MarshalJSON() ([]byte, error) {
 	type wire FunCaptchaTask
 	return marshalWithExtra(wire(t), t.Extra)
 }
+
+// String renders the task with the proxy replaced, so %v and %+v keep its
+// credentials out of logs.
+func (t FunCaptchaTask) String() string {
+	type plain FunCaptchaTask // drops String, so printing it cannot recurse
+	t.Proxy = redactedOrEmpty(t.Proxy)
+	return fmt.Sprintf("FunCaptchaTask%+v", plain(t))
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (t FunCaptchaTask) GoString() string { return t.String() }
 
 // FunCaptchaClassificationTask asks a worker to read one FunCaptcha image.
 // It runs through the synchronous endpoint.
