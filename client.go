@@ -70,7 +70,7 @@ func NewClient(options ...Option) (*EzCapSolverClient, error) {
 	return &EzCapSolverClient{
 		clientKey:  settings.config.clientKey,
 		config:     settings.config,
-		httpClient: httpClient,
+		httpClient: withoutRedirects(httpClient),
 		ownsHTTP:   ownsHTTP,
 		logger:     logger,
 	}, nil
@@ -98,6 +98,23 @@ func buildHTTPClient(config ClientConfig) (*http.Client, error) {
 		cloned.Proxy = http.ProxyURL(proxyURL)
 	}
 	return &http.Client{Transport: cloned}, nil
+}
+
+// withoutRedirects returns a copy of client that never follows a redirect.
+//
+// Every request carries the client key, and following a redirect would hand it
+// to whichever host the redirect names, along with the whole body on a 307 or
+// 308. A redirect therefore comes back as the response itself, and is reported
+// as a non-success status.
+//
+// The copy shares the original's transport, so the connection pool is the
+// same, and a caller's own client is left untouched.
+func withoutRedirects(client *http.Client) *http.Client {
+	copied := *client
+	copied.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &copied
 }
 
 // Close releases the connections this client is holding idle.
