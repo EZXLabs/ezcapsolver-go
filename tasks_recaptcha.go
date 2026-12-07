@@ -1,6 +1,9 @@
 package ezcapsolver
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // RecaptchaV2Task holds the parameters shared by every ReCaptcha V2 task type:
 // the plain, high-score, `s`-carrying and enterprise variants all take these.
@@ -35,6 +38,17 @@ func (t RecaptchaV2Task) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(wire(t), t.Extra)
 }
 
+// String renders the task with the proxy replaced, so %v and %+v keep its
+// credentials out of logs.
+func (t RecaptchaV2Task) String() string {
+	type plain RecaptchaV2Task // drops String, so printing it cannot recurse
+	t.Proxy = redactedOrEmpty(t.Proxy)
+	return fmt.Sprintf("RecaptchaV2Task%+v", plain(t))
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (t RecaptchaV2Task) GoString() string { return t.String() }
+
 // RecaptchaV3Task holds the parameters shared by every ReCaptcha V3 task type.
 type RecaptchaV3Task struct {
 	// WebsiteURL is the URL of the page containing the challenge. Required.
@@ -67,6 +81,17 @@ func (t RecaptchaV3Task) MarshalJSON() ([]byte, error) {
 	type wire RecaptchaV3Task
 	return marshalWithExtra(wire(t), t.Extra)
 }
+
+// String renders the task with the proxy replaced, so %v and %+v keep its
+// credentials out of logs.
+func (t RecaptchaV3Task) String() string {
+	type plain RecaptchaV3Task // drops String, so printing it cannot recurse
+	t.Proxy = redactedOrEmpty(t.Proxy)
+	return fmt.Sprintf("RecaptchaV3Task%+v", plain(t))
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (t RecaptchaV3Task) GoString() string { return t.String() }
 
 // RecaptchaV2ClassificationTask asks a worker to read one ReCaptcha V2 image
 // grid. It runs through the synchronous endpoint and returns its answer inline.

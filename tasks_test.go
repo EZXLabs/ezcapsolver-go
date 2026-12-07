@@ -2,8 +2,10 @@ package ezcapsolver
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -612,4 +614,61 @@ func TestTaskPayloadInjectsTheType(t *testing.T) {
 			t.Errorf("got %v", got)
 		}
 	})
+}
+
+// TestTaskDebugOutputRedactsTheProxy checks that printing a task cannot leak
+// its proxy, whose URL normally carries a username and password.
+//
+// It walks every request model rather than listing the ones with a proxy, so a
+// model that gains a Proxy field fails here until it gets the same String and
+// GoString as the rest.
+func TestTaskDebugOutputRedactsTheProxy(t *testing.T) {
+	models := []any{
+		RecaptchaV2Task{}, RecaptchaV3Task{}, RecaptchaV2ClassificationTask{},
+		FunCaptchaTask{}, FunCaptchaClassificationTask{},
+		HCaptchaTask{}, HCaptchaClassificationTask{},
+		PerimeterXTask{}, AkamaiWebTask{}, AkamaiSBSDTask{},
+		Cloudflare5sTask{}, CloudflareTurnstileTask{},
+		DataDomeTask{}, DataDomeTagsTask{},
+		IncapsulaTask{}, TLSForwardTask{},
+	}
+	if len(models) != 16 {
+		t.Fatalf("the catalog defines 16 request models, this list covers %d", len(models))
+	}
+
+	withProxy := 0
+	for _, model := range models {
+		task := reflect.New(reflect.TypeOf(model)).Elem()
+		proxy := task.FieldByName("Proxy")
+		if !proxy.IsValid() {
+			continue
+		}
+		withProxy++
+		proxy.SetString("http://user:hunter2@proxy.example.com:8080")
+		name := task.Type().Name()
+
+		t.Run(name, func(t *testing.T) {
+			value, pointer := task.Interface(), task.Addr().Interface()
+			// Every verb a caller might reach for, a pointer, and a task nested
+			// in a container.
+			for _, rendered := range []string{
+				fmt.Sprint(value),
+				fmt.Sprintf("%+v", value),
+				fmt.Sprintf("%#v", value),
+				fmt.Sprintf("%s", value),
+				fmt.Sprintf("%v", pointer),
+				fmt.Sprint([]any{value}),
+			} {
+				if strings.Contains(rendered, "hunter2") || strings.Contains(rendered, "proxy.example.com") {
+					t.Errorf("the proxy leaked: %s", rendered)
+				}
+				if !strings.Contains(rendered, name+"{") || !strings.Contains(rendered, "Proxy:"+redactedPlaceholder) {
+					t.Errorf("want the type name and a redacted proxy, got %s", rendered)
+				}
+			}
+		})
+	}
+	if withProxy != 8 {
+		t.Errorf("8 request models carry a proxy, found %d", withProxy)
+	}
 }

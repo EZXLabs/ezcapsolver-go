@@ -251,6 +251,11 @@ func WithBaseURLs(asyncBaseURL, syncBaseURL string) Option {
 // per-request deadline through the context, and the two budgets differ between
 // the asynchronous and synchronous endpoints. A client-wide timeout would cut
 // the longer one short.
+//
+// Its CheckRedirect is overridden: requests go through a copy of the client
+// that follows no redirect, so the client key never reaches a host it was
+// redirected to. A redirect is reported as a non-success status instead. The
+// client passed in is not modified.
 func WithHTTPClient(client *http.Client) Option {
 	return func(b *builder) { b.httpClient = client }
 }

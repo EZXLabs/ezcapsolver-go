@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -403,5 +404,54 @@ func TestEveryEndpointSendsTheClientKey(t *testing.T) {
 				t.Errorf("requests went to %v, want %v", paths, want)
 			}
 		})
+	}
+}
+
+// TestRedirectsAreNeverFollowed checks that a redirect is reported rather than
+// followed, through both a client-built and a caller-supplied http.Client.
+// Following one would send the client key, and on a 307 or 308 the whole body,
+// to whichever host the redirect names.
+func TestRedirectsAreNeverFollowed(t *testing.T) {
+	statuses := []int{
+		http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect,
+	}
+	for _, status := range statuses {
+		for _, supplied := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d supplied http client %t", status, supplied), func(t *testing.T) {
+				var followed atomic.Int32
+				elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					followed.Add(1)
+				}))
+				defer elsewhere.Close()
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					http.Redirect(w, r, elsewhere.URL+"/collect", status)
+				}))
+				defer server.Close()
+
+				options := []Option{WithClientKey("client-key"), WithBaseURLs(server.URL, server.URL)}
+				var own *http.Client
+				if supplied {
+					own = &http.Client{}
+					options = append(options, WithHTTPClient(own))
+				}
+				client, err := NewClient(options...)
+				if err != nil {
+					t.Fatalf("building the client failed: %v", err)
+				}
+
+				_, err = client.Balance(t.Context())
+				if count := followed.Load(); count != 0 {
+					t.Errorf("%d requests followed the redirect to another host", count)
+				}
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.HTTPStatus != status {
+					t.Errorf("got %v, want an *APIError carrying HTTP %d", err, status)
+				}
+				if own != nil && own.CheckRedirect != nil {
+					t.Error("the caller's http.Client was modified")
+				}
+			})
+		}
 	}
 }

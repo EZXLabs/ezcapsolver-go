@@ -1,6 +1,9 @@
 package ezcapsolver
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // IncapsulaTask produces an Incapsula Reese84 sensor payload. It runs through
 // the synchronous endpoint.
@@ -41,5 +44,16 @@ func (t IncapsulaTask) MarshalJSON() ([]byte, error) {
 	type wire IncapsulaTask
 	return marshalWithExtra(wire(t), t.Extra)
 }
+
+// String renders the task with the proxy replaced, so %v and %+v keep its
+// credentials out of logs.
+func (t IncapsulaTask) String() string {
+	type plain IncapsulaTask // drops String, so printing it cannot recurse
+	t.Proxy = redactedOrEmpty(t.Proxy)
+	return fmt.Sprintf("IncapsulaTask%+v", plain(t))
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (t IncapsulaTask) GoString() string { return t.String() }
 
 var _ json.Marshaler = IncapsulaTask{}

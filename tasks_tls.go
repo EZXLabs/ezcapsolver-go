@@ -2,6 +2,7 @@ package ezcapsolver
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 )
 
@@ -62,5 +63,16 @@ func (t TLSForwardTask) MarshalJSON() ([]byte, error) {
 	}
 	return marshalWithExtra(normalized, t.Extra)
 }
+
+// String renders the task with the proxy replaced, so %v and %+v keep its
+// credentials out of logs.
+func (t TLSForwardTask) String() string {
+	type plain TLSForwardTask // drops String, so printing it cannot recurse
+	t.Proxy = redactedOrEmpty(t.Proxy)
+	return fmt.Sprintf("TLSForwardTask%+v", plain(t))
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (t TLSForwardTask) GoString() string { return t.String() }
 
 var _ json.Marshaler = TLSForwardTask{}
