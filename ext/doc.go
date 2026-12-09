@@ -1,15 +1,23 @@
-// Package ext extends the EzCaptchaSolver task API with workflows: functions
-// that run the whole flow around a task type in one call — fetching the
-// protected pages, chaining the steps of the task, and submitting the answer.
+// Package ext extends the EzCaptchaSolver task API with workflows: calls that
+// run the whole flow around a task type in one go — fetching the protected
+// pages, chaining the steps of the task, and submitting the answer.
 //
-// Each workflow is a function named Solve<X>Workflow that takes the
+// The DataDome workflow is a function that takes the
 // [ezcapsolver.EzCapSolverClient] its API calls go through:
 //
 //	cookie, err := ext.SolveDataDomeWorkflow(ctx, client, &ext.DataDomeChallenge{
-//		TargetURL: "https://example.com/signup",
-//		UserAgent: userAgent,
-//		Proxy:     "http://user:pass@host:port",
+//	    TargetURL: "https://example.com/signup",
+//	    UserAgent: userAgent,
+//	    Proxy:     "http://user:pass@host:port",
 //	})
+//
+// The Cloudflare workflows keep what the service names for the runs after, so
+// they hang off a value built once per client and shared. They send every
+// request through an lkrequest session you build:
+//
+//	cloudflare := ext.NewCloudflare(client)
+//	clearance, err := cloudflare.SolveChallenge(ctx, session, websiteURL, html)
+//	token, err := cloudflare.SolveTurnstileChallenge(ctx, session, websiteURL, websiteKey, "", "")
 //
 // # Platforms
 //
