@@ -76,6 +76,7 @@ go run examples/recaptcha_v2/recaptcha_v2_task_proxyless.go
 | --- | --- |
 | [`cloudflare/cloudflare_5s_task.go`](./cloudflare/cloudflare_5s_task.go) | `CloudFlare5STask` |
 | [`cloudflare/cloudflare_turnstile_task.go`](./cloudflare/cloudflare_turnstile_task.go) | `CloudFlareTurnstileTask` |
+| [`cloudflare/cloudflare_task_proxyless.go`](./cloudflare/cloudflare_task_proxyless.go) | `CloudFlareTaskProxyless` |
 
 ## Akamai
 

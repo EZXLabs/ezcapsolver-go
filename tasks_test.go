@@ -35,7 +35,7 @@ func keysOf(fields map[string]any) []string {
 	return names
 }
 
-// TestRequestModelFieldNames pins the wire name of every field of all 16 request
+// TestRequestModelFieldNames pins the wire name of every field of all 17 request
 // models.
 //
 // A misspelled key is silently accepted by the service — it lands in the
@@ -237,6 +237,98 @@ func TestRequestModelFieldNames(t *testing.T) {
 			},
 		},
 		{
+			name: "CloudflareTask",
+			task: CloudflareTask{
+				Step:               CloudflareStepTurnstileScript,
+				WebsiteURL:         "https://example.com/",
+				SecChUaFullVersion: `"157.0.0.0"`,
+				FirstScriptText:    "c2NyaXB0",
+				MainBody: &CloudflareMainBody{
+					Payload:                   "e30=",
+					URL:                       "/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1",
+					CH:                        "ch",
+					CUPMDTk:                   "/?__cf_chl_tk=tk",
+					ConcatHistoryReplaceState: "https://example.com/?__cf_chl_rt_tk=rt",
+				},
+				FirstFlow5s:                "first-flow-reply",
+				Script5sPayload:            json.RawMessage(`{"s":2}`),
+				Script5sFirstFlowURL:       "https://example.com/flow",
+				TurnstilePage:              "cGFnZQ==",
+				FirstFlowData5sPayload:     json.RawMessage(`{"s":3}`),
+				FirstFlowData5sTurnPageURL: "https://challenges.cloudflare.com/turnstile",
+				Action:                     Ptr("login"),
+				Cdata:                      Ptr("cdata"),
+				TurnstileFirstFlow:         "turnstile-reply",
+				TurnstileScript: &CloudflareTurnstileScript{
+					Payload:       json.RawMessage(`{"s":4}`),
+					SecondFlowURL: "https://challenges.cloudflare.com/flow",
+					TurnstileCH:   "ts-ch",
+					EncodePayload: "encoded",
+				},
+				TurnstileFirstFlowDataPayload: json.RawMessage(`{"s":5}`),
+				PngBase64:                     "cG5n",
+				OkToken:                       Ptr("peek"),
+				Status:                        "status_200",
+				TurnstileScriptPayload:        json.RawMessage(`{"s":4}`),
+				BigArrayResponse:              "big-array-reply",
+				BigArrayPayload:               json.RawMessage(`{"s":6}`),
+				SmallFlow:                     "small-flow-reply",
+				SmallArrayResponse:            "small-array-reply",
+				JsdPage: &CloudflareJsdPage{
+					ParamsR:    "ray",
+					ParamsT:    "MTcz",
+					ParamsAPI:  true,
+					ScriptText: "anNk",
+				},
+				IsPrecursor: Ptr(true),
+			},
+			want: map[string]any{
+				"step":                   float64(4),
+				"websiteURL":             "https://example.com/",
+				"sec_ch_ua_full_version": `"157.0.0.0"`,
+				"first_script_text":      "c2NyaXB0",
+				"main_body": map[string]any{
+					"payload":                    "e30=",
+					"url":                        "/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1",
+					"cH":                         "ch",
+					"cUPMDTk":                    "/?__cf_chl_tk=tk",
+					"concat_historyReplaceState": "https://example.com/?__cf_chl_rt_tk=rt",
+				},
+				"first_flow_5s":                  "first-flow-reply",
+				"script_5s_payload":              map[string]any{"s": float64(2)},
+				"script_5s_first_flow_url":       "https://example.com/flow",
+				"turnstile_page":                 "cGFnZQ==",
+				"first_flow_data_5s_payload":     map[string]any{"s": float64(3)},
+				"first_flow_data_5s_turnPageUrl": "https://challenges.cloudflare.com/turnstile",
+				"action":                         "login",
+				"cdata":                          "cdata",
+				"turnstile_first_flow":           "turnstile-reply",
+				"turnstile_script": map[string]any{
+					"payload":         map[string]any{"s": float64(4)},
+					"second_flow_url": "https://challenges.cloudflare.com/flow",
+					"TurnstilecH":     "ts-ch",
+					"encodePayload":   "encoded",
+				},
+				"turnstile_first_flow_data_payload": map[string]any{"s": float64(5)},
+				"png_base64":                        "cG5n",
+				"ok_token":                          "peek",
+				"status":                            "status_200",
+				"turnstile_script_payload":          map[string]any{"s": float64(4)},
+				"big_array_response":                "big-array-reply",
+				"big_array_payload":                 map[string]any{"s": float64(6)},
+				"small_flow":                        "small-flow-reply",
+				"small_array_response":              "small-array-reply",
+				"jsd_page": map[string]any{
+					"params_r":    "ray",
+					"params_t":    "MTcz",
+					"params_api":  true,
+					"script_text": "anNk",
+				},
+				"is_precursor": true,
+			},
+			about: "step is a number; cH, cUPMDTk, TurnstilecH, encodePayload and turnPageUrl break the snake_case",
+		},
+		{
 			name: "DataDomeTask",
 			task: DataDomeTask{
 				HtmlB64:   "PGh0bWw+",
@@ -326,8 +418,8 @@ func TestRequestModelFieldNames(t *testing.T) {
 		},
 	}
 
-	if len(cases) != 16 {
-		t.Fatalf("the catalog defines 16 request models, this table covers %d", len(cases))
+	if len(cases) != 17 {
+		t.Fatalf("the catalog defines 17 request models, this table covers %d", len(cases))
 	}
 
 	for _, testCase := range cases {
@@ -438,6 +530,97 @@ func TestRequiredEnumsFallBackToTheirDefault(t *testing.T) {
 	forward := marshalToMap(t, TLSForwardTask{TLSType: "chrome", Proxy: "p", URL: "https://x"})
 	if forward["method"] != "GET" {
 		t.Errorf("method must fall back to %q, got %v", TLSMethodGET, forward["method"])
+	}
+
+	cloudflare := marshalToMap(t, CloudflareTask{})
+	if cloudflare["step"] != float64(CloudflareStepUAVersion) {
+		t.Errorf("step must fall back to %d, got %v", CloudflareStepUAVersion, cloudflare["step"])
+	}
+}
+
+// TestCloudflareStepsSendOnlyTheirOwnFields covers the steps that share
+// CloudflareTask: each one sends its own fields and nothing of the others.
+//
+// It also guards why Action, Cdata, OkToken and IsPrecursor are pointers: those
+// steps send them empty or false, which omitzero would drop from a plain field.
+func TestCloudflareStepsSendOnlyTheirOwnFields(t *testing.T) {
+	cases := []struct {
+		name string
+		task CloudflareTask
+		want map[string]any
+	}{
+		{
+			name: "step 1 sends nothing but its number",
+			task: CloudflareTask{Step: CloudflareStepUAVersion},
+			want: map[string]any{"step": float64(1)},
+		},
+		{
+			name: "step 4 of a standalone widget sends an empty action and cdata",
+			task: CloudflareTask{
+				Step:                       CloudflareStepTurnstileScript,
+				WebsiteURL:                 "https://example.com/",
+				TurnstilePage:              "cGFnZQ==",
+				FirstFlowData5sTurnPageURL: "https://challenges.cloudflare.com/page",
+				Action:                     Ptr(""),
+				Cdata:                      Ptr(""),
+			},
+			want: map[string]any{
+				"step":                           float64(4),
+				"websiteURL":                     "https://example.com/",
+				"turnstile_page":                 "cGFnZQ==",
+				"first_flow_data_5s_turnPageUrl": "https://challenges.cloudflare.com/page",
+				"action":                         "",
+				"cdata":                          "",
+			},
+		},
+		{
+			name: "step 6 sends an empty ok_token when the probe had none",
+			task: CloudflareTask{
+				Step:                          CloudflareStepBigArrayPayload,
+				TurnstileFirstFlowDataPayload: json.RawMessage(`"probes"`),
+				PngBase64:                     "cG5n",
+				OkToken:                       Ptr(""),
+				Status:                        "status_200",
+				TurnstileScriptPayload:        json.RawMessage(`"script"`),
+			},
+			want: map[string]any{
+				"step":                              float64(6),
+				"turnstile_first_flow_data_payload": "probes",
+				"png_base64":                        "cG5n",
+				"ok_token":                          "",
+				"status":                            "status_200",
+				"turnstile_script_payload":          "script",
+			},
+		},
+		{
+			name: "step 11 sends is_precursor even when false",
+			task: CloudflareTask{
+				Step:               CloudflareStepJSD,
+				WebsiteURL:         "https://example.com/",
+				SecChUaFullVersion: `"157.0.0.0"`,
+				JsdPage:            &CloudflareJsdPage{ParamsR: "ray", ScriptText: "anNk"},
+				IsPrecursor:        Ptr(false),
+			},
+			want: map[string]any{
+				"step":                   float64(11),
+				"websiteURL":             "https://example.com/",
+				"sec_ch_ua_full_version": `"157.0.0.0"`,
+				"jsd_page": map[string]any{
+					"params_r":    "ray",
+					"params_t":    "",
+					"params_api":  false,
+					"script_text": "anNk",
+				},
+				"is_precursor": false,
+			},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := marshalToMap(t, testCase.task); !reflect.DeepEqual(got, testCase.want) {
+				t.Errorf("wire form mismatch\n got: %v\nwant: %v", got, testCase.want)
+			}
+		})
 	}
 }
 
@@ -628,12 +811,12 @@ func TestTaskDebugOutputRedactsTheProxy(t *testing.T) {
 		FunCaptchaTask{}, FunCaptchaClassificationTask{},
 		HCaptchaTask{}, HCaptchaClassificationTask{},
 		PerimeterXTask{}, AkamaiWebTask{}, AkamaiSBSDTask{},
-		Cloudflare5sTask{}, CloudflareTurnstileTask{},
+		Cloudflare5sTask{}, CloudflareTurnstileTask{}, CloudflareTask{},
 		DataDomeTask{}, DataDomeTagsTask{},
 		IncapsulaTask{}, TLSForwardTask{},
 	}
-	if len(models) != 16 {
-		t.Fatalf("the catalog defines 16 request models, this list covers %d", len(models))
+	if len(models) != 17 {
+		t.Fatalf("the catalog defines 17 request models, this list covers %d", len(models))
 	}
 
 	withProxy := 0

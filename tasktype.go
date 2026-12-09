@@ -13,7 +13,7 @@ import "slices"
 // FuncaptchaTaskProxyless has a lowercase c while FunCaptchaClassification does
 // not, and AkamaiWEBTaskProxyless is shouted. The SDK is part of the published
 // documentation, so it sends these as the task catalog spells them, and
-// TestCanonicalTaskTypeSpellings pins all 23 of them.
+// TestCanonicalTaskTypeSpellings pins all 24 of them.
 //
 // One is deliberately normalised, in every language SDK alike: the catalog
 // writes the V3 Enterprise S9 type as RecaptchaV3EnterpriseTaskProxylessS9, and
@@ -57,6 +57,7 @@ const (
 	TaskTypeAkamaiWEBTaskProxyless    TaskType = "AkamaiWEBTaskProxyless"
 	TaskTypeAkamaiSBSDTaskProxyless   TaskType = "AkamaiSBSDTaskProxyless"
 	TaskTypeTLSTask                   TaskType = "TlsTask"
+	TaskTypeCloudFlareTaskProxyless   TaskType = "CloudFlareTaskProxyless"
 	TaskTypeDataDomeTaskProxyless     TaskType = "DataDomeTaskProxyless"
 	TaskTypeDataDomeTagsTaskProxyless TaskType = "DataDomeTagsTaskProxyless"
 	TaskTypeIncapsulaTaskProxyless    TaskType = "IncapsulaTaskProxyless"
@@ -106,6 +107,7 @@ var KnownTaskTypes = []TaskType{
 	TaskTypeTLSTask,
 	TaskTypeCloudFlare5STask,
 	TaskTypeCloudFlareTurnstileTask,
+	TaskTypeCloudFlareTaskProxyless,
 	TaskTypeDataDomeTaskProxyless,
 	TaskTypeDataDomeTagsTaskProxyless,
 	TaskTypeIncapsulaTaskProxyless,
@@ -119,6 +121,7 @@ var syncTaskTypes = []TaskType{
 	TaskTypeAkamaiWEBTaskProxyless,
 	TaskTypeAkamaiSBSDTaskProxyless,
 	TaskTypeTLSTask,
+	TaskTypeCloudFlareTaskProxyless,
 	TaskTypeDataDomeTaskProxyless,
 	TaskTypeDataDomeTagsTaskProxyless,
 	TaskTypeIncapsulaTaskProxyless,

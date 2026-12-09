@@ -139,6 +139,48 @@ func TestSolutionModelDecoding(t *testing.T) {
 		wantExtra(t, solution.Extra, map[string]any{"later": float64(1)})
 	})
 
+	t.Run("Cloudflare", func(t *testing.T) {
+		// Every step shares this one model and fills in only its own fields.
+		var stepOne CloudflareSolution
+		decode(t, `{
+			"user_agent": "Mozilla/5.0 Chrome/157.0.0.0",
+			"sec_ch_ua": "\"Chromium\";v=\"157\"",
+			"sec_ch_ua_full_version": "\"157.0.0.0\"",
+			"sec_ch_ua_full_version_list": "\"Chromium\";v=\"157.0.0.0\"",
+			"accept_language": "en-US,en;q=0.9",
+			"sec_ch_ua_platform_version": "\"15.0.0\"",
+			"later": 1
+		}`, &stepOne)
+		if stepOne.UserAgent == "" || stepOne.SecChUaFullVersionList == "" ||
+			stepOne.AcceptLanguage != "en-US,en;q=0.9" || stepOne.SecChUaPlatformVersion == "" {
+			t.Errorf("step one: got %+v", stepOne)
+		}
+		wantExtra(t, stepOne.Extra, map[string]any{"later": float64(1)})
+
+		var stepFive CloudflareSolution
+		decode(t, `{
+			"payload": {"state": [1, 2]},
+			"token_url": "https://t",
+			"status_url": "https://s",
+			"socket": true,
+			"png_url": "https://p"
+		}`, &stepFive)
+		if stepFive.TokenURL != "https://t" || stepFive.StatusURL != "https://s" ||
+			!stepFive.Socket || stepFive.PngURL != "https://p" {
+			t.Errorf("step five: got %+v", stepFive)
+		}
+		// The state goes back to a later step exactly as it came.
+		if string(stepFive.Payload) != `{"state": [1, 2]}` {
+			t.Errorf("payload must stay raw JSON, got %s", stepFive.Payload)
+		}
+
+		var stepTen CloudflareSolution
+		decode(t, `{"now_version": "b"}`, &stepTen)
+		if stepTen.NowVersion != "b" || stepTen.Payload != nil {
+			t.Errorf("step ten: got %+v", stepTen)
+		}
+	})
+
 	t.Run("DataDome", func(t *testing.T) {
 		var stepOne DataDomeSolution
 		decode(t, `{"url": "https://challenge", "later": 1}`, &stepOne)
@@ -515,10 +557,16 @@ func TestEverySolutionRoundTrips(t *testing.T) {
 			func() any { return &IncapsulaSolution{} }},
 		{"Classification", `{"objects":[1,2],"hasObject":false,"type":"multi","later":1}`,
 			func() any { return &ReClassificationSolution{} }},
+		{"Cloudflare", `{"user_agent":"a","sec_ch_ua":"b","sec_ch_ua_full_version":"c",` +
+			`"sec_ch_ua_full_version_list":"d","accept_language":"e","sec_ch_ua_platform_version":"f",` +
+			`"now_version":"g","payload":{"s":[1]},"encodePayload":"h","first_flow_url":"i",` +
+			`"turnPageUrl":"j","second_flow_url":"k","TurnstilecH":"l","token_url":"m",` +
+			`"status_url":"n","socket":true,"png_url":"o","finally_url":"p","later":1}`,
+			func() any { return &CloudflareSolution{} }},
 	}
 
-	if len(cases) != 14 {
-		t.Fatalf("expected 12 confirmed models and 2 placeholders; got %d", len(cases))
+	if len(cases) != 15 {
+		t.Fatalf("expected 13 confirmed models and 2 placeholders; got %d", len(cases))
 	}
 
 	for _, testCase := range cases {
@@ -536,6 +584,44 @@ func TestEverySolutionRoundTrips(t *testing.T) {
 			mustUnmarshal(t, string(encoded), &after)
 			if !reflect.DeepEqual(before, after) {
 				t.Errorf("round trip changed the value\nbefore: %v\n after: %v", before, after)
+			}
+		})
+	}
+}
+
+// TestCloudflareTurnstileScriptNeedsAllFourFields checks the helper that
+// carries a step 4 answer into steps 5 and 7: it hands over all four fields, and
+// refuses an answer missing any of them rather than forwarding a hole.
+func TestCloudflareTurnstileScriptNeedsAllFourFields(t *testing.T) {
+	complete := CloudflareSolution{
+		Payload:       json.RawMessage(`{"s":4}`),
+		SecondFlowURL: "https://challenges.cloudflare.com/flow",
+		TurnstileCH:   "ts-ch",
+		EncodePayload: "encoded",
+	}
+	script, ok := complete.TurnstileScript()
+	want := CloudflareTurnstileScript{
+		Payload:       json.RawMessage(`{"s":4}`),
+		SecondFlowURL: "https://challenges.cloudflare.com/flow",
+		TurnstileCH:   "ts-ch",
+		EncodePayload: "encoded",
+	}
+	if !ok || !reflect.DeepEqual(script, want) {
+		t.Errorf("got %+v, %v; want %+v, true", script, ok, want)
+	}
+
+	for name, broken := range map[string]func(*CloudflareSolution){
+		"no payload":         func(s *CloudflareSolution) { s.Payload = nil },
+		"a null payload":     func(s *CloudflareSolution) { s.Payload = json.RawMessage("null") },
+		"no second_flow_url": func(s *CloudflareSolution) { s.SecondFlowURL = "" },
+		"no TurnstilecH":     func(s *CloudflareSolution) { s.TurnstileCH = "" },
+		"no encodePayload":   func(s *CloudflareSolution) { s.EncodePayload = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			solution := complete
+			broken(&solution)
+			if script, ok := solution.TurnstileScript(); ok {
+				t.Errorf("an incomplete answer passed: %+v", script)
 			}
 		})
 	}

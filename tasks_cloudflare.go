@@ -71,7 +71,229 @@ func (t CloudflareTurnstileTask) String() string {
 // GoString covers the %#v verb, which ignores Stringer.
 func (t CloudflareTurnstileTask) GoString() string { return t.String() }
 
+// CloudflareStep selects which step of a [CloudflareTask] to run.
+//
+// Steps travel on the wire as JSON integers, 1 to 11. The type is an int rather
+// than a closed set, so a step the service adds after this release can be sent
+// as CloudflareStep(12) without waiting for an SDK update.
+type CloudflareStep int
+
+const (
+	// CloudflareStepUAVersion is step 1: the browser User-Agent and Client
+	// Hints the service supports.
+	//
+	// Send these headers on every request to the protected site. The service
+	// retires versions over time: when a later step fails with the error code
+	// Cloudflare_UA_NOT_SUPPORTED, run this step again and start the flow over
+	// with what it returns.
+	CloudflareStepUAVersion CloudflareStep = 1
+	// CloudflareStepFirstScript is step 2: it reads the challenge script and
+	// builds the first flow payload.
+	CloudflareStepFirstScript CloudflareStep = 2
+	// CloudflareStepFirstFlow is step 3: it reads the reply to the first flow
+	// payload and names the Turnstile page to load.
+	CloudflareStepFirstFlow CloudflareStep = 3
+	// CloudflareStepTurnstileScript is step 4: it reads a Turnstile page and
+	// builds its first flow payload. The challenge and the standalone Turnstile
+	// flows share it.
+	CloudflareStepTurnstileScript CloudflareStep = 4
+	// CloudflareStepTurnstileFirstFlow is step 5: it reads the reply to the
+	// Turnstile first flow payload and names the three probes to fetch.
+	CloudflareStepTurnstileFirstFlow CloudflareStep = 5
+	// CloudflareStepBigArrayPayload is step 6: it builds the big-array payload
+	// from the probe replies.
+	CloudflareStepBigArrayPayload CloudflareStep = 6
+	// CloudflareStepClickPayload is step 7: the click payload, for when the
+	// reply to the big-array payload asks for one.
+	//
+	// Run it when that reply is at least 12 000 characters long, waiting a
+	// second first, and send the reply to its payload on to step 8 in place of
+	// the big-array one. A shorter reply goes straight to step 8.
+	CloudflareStepClickPayload CloudflareStep = 7
+	// CloudflareStepSmallFlow is step 8: the small-array payload of a challenge
+	// page, or the token of a standalone Turnstile challenge.
+	CloudflareStepSmallFlow CloudflareStep = 8
+	// CloudflareStepFinalSubmit is step 9: the form a challenge page submits at
+	// the end of its flow.
+	CloudflareStepFinalSubmit CloudflareStep = 9
+	// CloudflareStepTurnstileVersion is step 10: the Turnstile path version
+	// (`now_version`) a standalone Turnstile page address is built from.
+	//
+	// See [CloudflareTask.FirstFlowData5sTurnPageURL] for the address. When step
+	// 4 of that flow fails with the error code
+	// Cloudflare_TURNSTILE_VERSION_NOT_SUPPORTED, run this step again and
+	// rebuild the address.
+	CloudflareStepTurnstileVersion CloudflareStep = 10
+	// CloudflareStepJSD is step 11: the submission of a JSD or precursor page.
+	CloudflareStepJSD CloudflareStep = 11
+)
+
+// CloudflareMainBody is what a challenge page carries, read once and sent as
+// [CloudflareTask.MainBody] in steps 2, 3, 4 (challenge flow) and 9.
+type CloudflareMainBody struct {
+	// Payload is the page's `window._cf_chl_opt` as compact JSON, base64-encoded.
+	Payload string `json:"payload"`
+	// URL is the path of the challenge script the page loads.
+	URL string `json:"url"`
+	// CH is the `cH` option of `window._cf_chl_opt`.
+	CH string `json:"cH"`
+	// CUPMDTk is the `cUPMDTk` option of `window._cf_chl_opt`.
+	CUPMDTk string `json:"cUPMDTk"`
+	// ConcatHistoryReplaceState is the page origin followed by the path the page
+	// passes to `history.replaceState`.
+	ConcatHistoryReplaceState string `json:"concat_historyReplaceState"`
+}
+
+// CloudflareTurnstileScript is the answer to step 4, sent back whole as
+// [CloudflareTask.TurnstileScript] in steps 5 and 7.
+//
+// [CloudflareSolution.TurnstileScript] reads it out of a step 4 answer.
+type CloudflareTurnstileScript struct {
+	// Payload is the opaque state step 4 returned.
+	Payload json.RawMessage `json:"payload"`
+	// SecondFlowURL is where the Turnstile flow payloads are posted.
+	SecondFlowURL string `json:"second_flow_url"`
+	// TurnstileCH is the `cf-chl` header of those posts.
+	TurnstileCH string `json:"TurnstilecH"`
+	// EncodePayload is the first flow payload step 4 built.
+	EncodePayload string `json:"encodePayload"`
+}
+
+// CloudflareJsdPage is what a JSD or precursor page carries, sent as
+// [CloudflareTask.JsdPage] in step 11.
+type CloudflareJsdPage struct {
+	// ParamsR is the `r` value of `window.__CF$cv$params`.
+	ParamsR string `json:"params_r"`
+	// ParamsT is the `t` value of `window.__CF$cv$params`, empty when the page
+	// sets none.
+	ParamsT string `json:"params_t"`
+	// ParamsAPI reports whether `window.__CF$cv$params` has an `api` property.
+	ParamsAPI bool `json:"params_api"`
+	// ScriptText is the body of the script `main.js` redirects to,
+	// base64-encoded.
+	ScriptText string `json:"script_text"`
+}
+
+// CloudflareTask runs one step of a proxyless Cloudflare challenge
+// (CloudFlareTaskProxyless). It runs through the synchronous endpoint.
+//
+// The service never visits the protected site. Each step answers with what to
+// request next, your own client sends that request, and its reply goes into a
+// following step. Send those requests with the headers step 1 returns, from a
+// client whose TLS fingerprint matches that browser.
+//
+// One task type serves three challenge flows and two lookups, told apart by
+// Step:
+//
+//   - Lookups: step 1 names the browser to present, step 10 the Turnstile
+//     version.
+//   - A challenge page runs steps 2 to 9, step 7 only when Cloudflare asks for
+//     a click.
+//   - A standalone Turnstile challenge runs steps 4 to 8, step 7 likewise, and
+//     step 8 returns the token. Its step 4 sends Action and Cdata, an empty
+//     string for one the widget does not set, in place of
+//     FirstFlowData5sPayload and MainBody; its step 8 leaves out
+//     FirstFlowData5sPayload and Script5sPayload.
+//   - A JSD or precursor page runs step 11.
+//
+// Each field names the steps that send it. A field left unset is not sent, so
+// every step keeps its exact wire shape. Action, Cdata, OkToken and IsPrecursor
+// are pointers because some steps send them empty or false; set them with
+// [Ptr].
+type CloudflareTask struct {
+	// Step is the step to run. Required; leaving it zero sends
+	// [CloudflareStepUAVersion], the step every flow starts with.
+	Step CloudflareStep `json:"step"`
+	// WebsiteURL is the page address, with `/` as its path when it has none:
+	// `https://example.com/`, not `https://example.com` (steps 2, 3, 4, 5, 11).
+	WebsiteURL string `json:"websiteURL,omitzero"`
+	// SecChUaFullVersion is the Sec-CH-UA-Full-Version header step 1 returned
+	// (steps 2, 11).
+	SecChUaFullVersion string `json:"sec_ch_ua_full_version,omitzero"`
+	// FirstScriptText is the challenge script the page loads, base64-encoded
+	// (step 2).
+	FirstScriptText string `json:"first_script_text,omitzero"`
+	// MainBody is what the challenge page carries (steps 2, 3, 4 in the
+	// challenge flow, 9).
+	MainBody *CloudflareMainBody `json:"main_body,omitzero"`
+	// FirstFlow5s is the reply to posting the step 2 payload to its
+	// `first_flow_url` (step 3).
+	FirstFlow5s string `json:"first_flow_5s,omitzero"`
+	// Script5sPayload is the opaque state step 2 returned (steps 3, 8 in the
+	// challenge flow, 9).
+	Script5sPayload json.RawMessage `json:"script_5s_payload,omitzero"`
+	// Script5sFirstFlowURL is the `first_flow_url` step 2 returned (step 3).
+	Script5sFirstFlowURL string `json:"script_5s_first_flow_url,omitzero"`
+	// TurnstilePage is the Turnstile page, base64-encoded (step 4).
+	TurnstilePage string `json:"turnstile_page,omitzero"`
+	// FirstFlowData5sPayload is the opaque state step 3 returned (steps 4 and 8
+	// in the challenge flow).
+	FirstFlowData5sPayload json.RawMessage `json:"first_flow_data_5s_payload,omitzero"`
+	// FirstFlowData5sTurnPageURL is the Turnstile page address (steps 4, 5, 7).
+	//
+	// The challenge flow takes it from step 3's `turnPageUrl`. A standalone
+	// Turnstile challenge builds it from step 10's `now_version`, five random
+	// characters from `[a-z0-9]` and the widget's site key:
+	//
+	//	https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/{now_version}/turnstile/f/av0/rch/{random}/{site_key}/light/fbE/new/normal?lang=auto
+	FirstFlowData5sTurnPageURL string `json:"first_flow_data_5s_turnPageUrl,omitzero"`
+	// Action is the widget's `action` (step 4 of a standalone Turnstile
+	// challenge).
+	//
+	// That step sends it together with Cdata, as an empty string when the
+	// widget sets none. The challenge flow sends neither.
+	Action *string `json:"action,omitzero"`
+	// Cdata is the widget's `cdata`, sent together with Action (step 4 of a
+	// standalone Turnstile challenge).
+	Cdata *string `json:"cdata,omitzero"`
+	// TurnstileFirstFlow is the reply to posting the step 4 payload to its
+	// `second_flow_url` (step 5).
+	TurnstileFirstFlow string `json:"turnstile_first_flow,omitzero"`
+	// TurnstileScript is the whole answer to step 4 (steps 5, 7).
+	TurnstileScript *CloudflareTurnstileScript `json:"turnstile_script,omitzero"`
+	// TurnstileFirstFlowDataPayload is the opaque state step 5 returned
+	// (step 6).
+	TurnstileFirstFlowDataPayload json.RawMessage `json:"turnstile_first_flow_data_payload,omitzero"`
+	// PngBase64 is the image at `png_url`, base64-encoded (step 6).
+	PngBase64 string `json:"png_base64,omitzero"`
+	// OkToken is the `cf-chl-peek` header of `token_url`, an empty string when
+	// it is absent (step 6).
+	OkToken *string `json:"ok_token,omitzero"`
+	// Status is `status_` followed by the HTTP status code of `status_url`
+	// (step 6).
+	Status string `json:"status,omitzero"`
+	// TurnstileScriptPayload is the opaque state step 4 returned (steps 6, 8).
+	TurnstileScriptPayload json.RawMessage `json:"turnstile_script_payload,omitzero"`
+	// BigArrayResponse is the reply to posting the step 6 payload (step 7).
+	BigArrayResponse string `json:"big_array_response,omitzero"`
+	// BigArrayPayload is the opaque state step 6 returned (steps 7, 8).
+	BigArrayPayload json.RawMessage `json:"big_array_payload,omitzero"`
+	// SmallFlow is the reply to posting the step 6 payload, or the step 7 one
+	// when step 7 ran (step 8).
+	SmallFlow string `json:"small_flow,omitzero"`
+	// SmallArrayResponse is the reply to posting the step 8 payload to
+	// `first_flow_url` (step 9).
+	SmallArrayResponse string `json:"small_array_response,omitzero"`
+	// JsdPage is what the JSD or precursor page carries (step 11).
+	JsdPage *CloudflareJsdPage `json:"jsd_page,omitzero"`
+	// IsPrecursor reports whether the page loads `/scripts/precursor` rather
+	// than `/scripts/jsd` (step 11).
+	IsPrecursor *bool `json:"is_precursor,omitzero"`
+	// Extra carries parameters this release does not model.
+	Extra map[string]any `json:"-"`
+}
+
+func (t CloudflareTask) MarshalJSON() ([]byte, error) {
+	type wire CloudflareTask
+	normalized := wire(t)
+	if normalized.Step == 0 {
+		normalized.Step = CloudflareStepUAVersion
+	}
+	return marshalWithExtra(normalized, t.Extra)
+}
+
 var (
 	_ json.Marshaler = Cloudflare5sTask{}
 	_ json.Marshaler = CloudflareTurnstileTask{}
+	_ json.Marshaler = CloudflareTask{}
 )

@@ -9,7 +9,7 @@ import (
 )
 
 // anySolution satisfies the required field of every solution model at once, so
-// one fake response can serve all 23 convenience methods. A model only decodes
+// one fake response can serve all 24 convenience methods. A model only decodes
 // the keys it declares, so the extra ones are harmless.
 const anySolution = `{
 	"gRecaptchaResponse": "token",
@@ -22,7 +22,7 @@ const anySolution = `{
 	"objects": [1]
 }`
 
-// TestEverySolverRoutesCorrectly drives all 46 convenience methods and checks
+// TestEverySolverRoutesCorrectly drives all 48 convenience methods and checks
 // each one reaches the endpoint its name promises, with the right task type.
 //
 // The prefix is the whole contract: SolveX always creates and polls, SyncSolveX
