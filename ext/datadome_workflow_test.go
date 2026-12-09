@@ -138,7 +138,7 @@ func (w *world) challenge() *ext.DataDomeChallenge {
 
 // solve runs the workflow against the server.
 func (w *world) solve(ctx context.Context) (*ext.DataDomeCookie, error) {
-	return ext.SolveDataDomeWorkflow(ctx, w.client(), w.challenge())
+	return ext.SolveDataDomeChallenge(ctx, w.client(), w.challenge())
 }
 
 // encode is the base64 the service expects.
@@ -337,7 +337,7 @@ func TestAnUnusableChallengeFailsBeforeAnyRequest(t *testing.T) {
 		"no Chrome preset": {TargetURL: w.server.URL, UserAgent: "Chrome/120.0.0.0"},
 		"bad proxy":        {TargetURL: w.server.URL, UserAgent: userAgent, Proxy: "::not a proxy"},
 	} {
-		if _, err := ext.SolveDataDomeWorkflow(t.Context(), w.client(), challenge); !errors.Is(err, ext.ErrDataDome) {
+		if _, err := ext.SolveDataDomeChallenge(t.Context(), w.client(), challenge); !errors.Is(err, ext.ErrDataDome) {
 			t.Errorf("%s: err = %v, want ErrDataDome", name, err)
 		}
 	}

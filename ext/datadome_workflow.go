@@ -14,7 +14,7 @@ import (
 // browserRequestTimeout bounds each browser-side request.
 const browserRequestTimeout = 30 * time.Second
 
-// SolveDataDomeWorkflow clears the DataDome challenge in front of a page and
+// SolveDataDomeChallenge clears the DataDome challenge in front of a page and
 // returns the cookie DataDome issues for it.
 //
 // Only the page address and a browser identity are needed; the whole flow runs
@@ -42,7 +42,7 @@ const browserRequestTimeout = 30 * time.Second
 // client returned, as from
 // [ezcapsolver.EzCapSolverClient.SyncSolveDataDomeTaskProxyless]. Canceling
 // ctx ends the run.
-func SolveDataDomeWorkflow(
+func SolveDataDomeChallenge(
 	ctx context.Context, client *ezcapsolver.EzCapSolverClient, challenge *DataDomeChallenge,
 ) (*DataDomeCookie, error) {
 	if client == nil || challenge == nil {

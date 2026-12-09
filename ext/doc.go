@@ -5,7 +5,7 @@
 // The DataDome workflow is a function that takes the
 // [ezcapsolver.EzCapSolverClient] its API calls go through:
 //
-//	cookie, err := ext.SolveDataDomeWorkflow(ctx, client, &ext.DataDomeChallenge{
+//	cookie, err := ext.SolveDataDomeChallenge(ctx, client, &ext.DataDomeChallenge{
 //	    TargetURL: "https://example.com/signup",
 //	    UserAgent: userAgent,
 //	    Proxy:     "http://user:pass@host:port",
