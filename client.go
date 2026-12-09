@@ -139,6 +139,13 @@ func (c *EzCapSolverClient) Close() {
 // key and the SDK proxy are replaced with a placeholder.
 func (c *EzCapSolverClient) Config() ClientConfig { return c.config }
 
+// Logger returns the logger the client writes to: the one [WithLogger] set, or
+// one that discards everything.
+//
+// Extensions built on the client, such as the workflows in the ext package, log
+// through it, so one WithLogger covers them too.
+func (c *EzCapSolverClient) Logger() *slog.Logger { return c.logger }
+
 // CreateTask creates an asynchronous task and returns immediately, without
 // waiting for a result.
 //

@@ -3,6 +3,8 @@ package ezcapsolver
 import (
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -250,6 +252,27 @@ func TestWithHTTPClientIsUsed(t *testing.T) {
 	}
 	if !used {
 		t.Error("the injected HTTP client was bypassed")
+	}
+}
+
+// TestLoggerIsReachable checks that the client hands out the logger it writes
+// to, so an extension built on it logs to the same place.
+func TestLoggerIsReachable(t *testing.T) {
+	custom := slog.New(slog.NewTextHandler(io.Discard, nil))
+	client, err := NewClient(WithClientKey("test-key"), WithLogger(custom))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if client.Logger() != custom {
+		t.Error("Logger must return the logger WithLogger set")
+	}
+
+	silent, err := NewClient(WithClientKey("test-key"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if silent.Logger() == nil || silent.Logger().Enabled(t.Context(), slog.LevelError) {
+		t.Error("without WithLogger, Logger must return a logger that discards everything")
 	}
 }
 
