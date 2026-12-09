@@ -10,7 +10,7 @@
 // RqData, when a site uses it, is sent as an object. The service stringifies it
 // itself on the way to the worker, so encoding it yourself sends it twice over.
 //
-//	go run examples/cloudflare/cloud_flare_turnstile_task.go
+//	go run examples/cloudflare/cloudflare_turnstile_task.go
 package main
 
 import (

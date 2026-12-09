@@ -889,7 +889,7 @@ client, err := ezcapsolver.NewClient(
 
 ```bash
 go run examples/recaptcha_v2/recaptcha_v2_task_proxyless.go
-go run examples/cloudflare/cloud_flare_turnstile_task.go
+go run examples/cloudflare/cloudflare_turnstile_task.go
 go run examples/tls_forward/tls_task.go
 
 # 讲 SDK 本身而非某个任务类型

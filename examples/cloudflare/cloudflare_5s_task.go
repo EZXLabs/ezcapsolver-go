@@ -12,7 +12,7 @@
 // obtained it, so it has to be the same IP you then browse from.
 //
 //	EZCAPTCHA_PROXY=http://user:pass@host:port \
-//	  go run examples/cloudflare/cloud_flare_5s_task.go
+//	  go run examples/cloudflare/cloudflare_5s_task.go
 package main
 
 import (
