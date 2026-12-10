@@ -66,10 +66,10 @@ const (
 // one. Build a session for it, fetch the page again and call this again.
 //
 // Errors match [ErrCloudflare] when the run cannot go on: an unusable
-// websiteURL, a page or a step answer missing what the next step needs, or a
-// submission Cloudflare did not accept; and [ErrCloudflareBrowserRequest] when
-// a request through session fails. An API call fails with the error the client
-// returned, as from
+// websiteURL, a page or a step answer missing what the next step needs, a page
+// or script redirect pointing off the site, or a submission Cloudflare did not
+// accept; and [ErrCloudflareBrowserRequest] when a request through session
+// fails. An API call fails with the error the client returned, as from
 // [ezcapsolver.EzCapSolverClient.SyncSolveCloudFlareTaskProxyless]: a retired
 // browser comes back as an [*ezcapsolver.APIError] with the code
 // Cloudflare_UA_NOT_SUPPORTED. Canceling ctx ends the run.
@@ -424,8 +424,9 @@ func (r *cloudflareRun) challengePage(ctx context.Context, page string) (Cloudfl
 	return CloudflareClearance{Cookies: cookies, Body: body, Browser: *r.presented}, nil
 }
 
-// jsd clears a JSD or precursor challenge: its redirected script, step 11, and
-// the submission it returns (`solve_jsd`, `scrawl_jsd_page`).
+// jsd clears a JSD or precursor challenge: its script, which redirects once
+// within the site's origin, step 11, and the submission it returns
+// (`solve_jsd`, `scrawl_jsd_page`).
 func (r *cloudflareRun) jsd(ctx context.Context, page string, isPrecursor bool) (CloudflareClearance, error) {
 	origin := r.site.Origin()
 	params, err := cloudflare.ParseJSDParams(page)
@@ -459,7 +460,17 @@ func (r *cloudflareRun) jsd(ctx context.Context, page string, isPrecursor bool) 
 		return CloudflareClearance{}, fmt.Errorf("%w: the %s script redirect %q: %w",
 			ErrCloudflare, kind, location, err)
 	}
-	script, err := r.get(ctx, mainJS.ResolveReference(target).String(), r.identity.JSDScript())
+	scriptURL := mainJS.ResolveReference(target).String()
+	// Follow only a redirect that stays on the site's origin: one anywhere else
+	// could aim the session at any host, internal ones included, and hand what
+	// answers to step 11. Comparing the text that is sent needs no second URL
+	// parser to agree with lkrequest's: every parser ends the authority at the
+	// slash after the origin.
+	if !strings.HasPrefix(scriptURL, origin+"/") {
+		return CloudflareClearance{}, fmt.Errorf("%w: the %s script redirects off the site's origin",
+			ErrCloudflare, kind)
+	}
+	script, err := r.get(ctx, scriptURL, r.identity.JSDScript())
 	if err != nil {
 		return CloudflareClearance{}, err
 	}

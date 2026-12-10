@@ -106,6 +106,7 @@ type cfServer struct {
 	imageType     string
 	verdictStatus int
 	verdictBody   string
+	jsdLocation   string // guarded by mu: tests change it while the server runs
 }
 
 // newCFServer starts the server with every route a run may touch.
@@ -115,6 +116,7 @@ func newCFServer(t *testing.T) *cfServer {
 		t: t, hits: map[string]int{},
 		bigArrayReply: "big-array-reply", imageType: "image/png",
 		verdictStatus: http.StatusOK, verdictBody: "<html>welcome</html>",
+		jsdLocation: cfJSDScriptPath,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /createSyncTask", s.api)
@@ -179,8 +181,16 @@ func newCFServer(t *testing.T) *cfServer {
 		if r.URL.Query().Get("ray") != "ray9" {
 			s.t.Errorf("the JSD script was asked for with %q", r.URL.RawQuery)
 		}
-		w.Header().Set("Location", cfJSDScriptPath)
+		s.mu.Lock()
+		location := s.jsdLocation
+		s.mu.Unlock()
+		w.Header().Set("Location", location)
 		w.WriteHeader(http.StatusFound)
+	})
+	// Nothing should ever reach this: it stands for a host the page must not
+	// aim the session at.
+	s.route(mux, "GET /internal", func(w http.ResponseWriter, _ *http.Request, _ string) {
+		_, _ = io.WriteString(w, "internal")
 	})
 	s.route(mux, "GET "+cfJSDScriptPath, func(w http.ResponseWriter, _ *http.Request, _ string) {
 		_, _ = io.WriteString(w, "jsd-script")
@@ -545,6 +555,74 @@ func TestCloudflareClearsAJSDPage(t *testing.T) {
 		"GET " + cfJSDScriptPath:                              1,
 		"POST " + cfJSDSubmitPath:                             1,
 	})
+}
+
+// redirectJSDTo makes the JSD script redirect to location.
+func (s *cfServer) redirectJSDTo(location string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.jsdLocation = location
+}
+
+// elsewhere is path on the local server under a host name other than the one
+// the site uses: another origin, yet a request there still reaches the server.
+func (s *cfServer) elsewhere(path string) string {
+	return "localhost" + strings.TrimPrefix(s.url, "http://127.0.0.1") + path
+}
+
+func TestCloudflareSendsNothingWhenAChallengePageAimsItsScriptOffTheSite(t *testing.T) {
+	s := newCFServer(t)
+	s.answer(1, nil, cfIdentity(157), 1)
+	// Appended to the origin as text, this would make it userinfo.
+	page := strings.Replace(cfChallengePage, cfChallengeScriptPath+"?ray=ray123", "@"+s.elsewhere("/internal"), 1)
+
+	clearance, err := s.workflows().SolveChallenge(t.Context(), cfSession(t), s.url+"/", page)
+	if clearance != nil || !errors.Is(err, ext.ErrCloudflare) ||
+		!strings.Contains(err.Error(), "challenge script address is not a path") {
+		t.Errorf("want the script address refused, got %+v, %v", clearance, err)
+	}
+	// No answer is prepared past step 1, so any later step would have failed the test.
+	s.wantHits(map[string]int{"GET /internal": 0, "GET " + cfChallengeScriptPath: 0})
+}
+
+func TestCloudflareDoesNotFollowAJSDRedirectOffTheSite(t *testing.T) {
+	s := newCFServer(t)
+	s.answer(1, nil, cfIdentity(157), 1)
+	internal := s.elsewhere("/internal")
+	locations := []string{
+		"http://" + internal,
+		"//" + internal,
+		s.url + "@" + internal,
+		strings.Replace(s.url, "http://", "https://", 1) + "/internal",
+		"http://127.0.0.1:1/internal",
+	}
+	cf, session := s.workflows(), cfSession(t)
+	for _, location := range locations {
+		t.Run(location, func(t *testing.T) {
+			s.redirectJSDTo(location)
+			clearance, err := cf.SolveChallenge(t.Context(), session, s.url+"/", cfJSDPage)
+			if clearance != nil || !errors.Is(err, ext.ErrCloudflare) ||
+				!strings.Contains(err.Error(), "redirects off the site's origin") {
+				t.Errorf("want the redirect refused, got %+v, %v", clearance, err)
+			}
+		})
+	}
+	// No answer is prepared for step 11, so running it would have failed the test.
+	s.wantHits(map[string]int{"GET /internal": 0})
+}
+
+func TestCloudflareFollowsAnAbsoluteJSDRedirectOnTheSite(t *testing.T) {
+	s := newCFServer(t)
+	s.redirectJSDTo(s.url + cfJSDScriptPath)
+	s.answer(1, nil, cfIdentity(157), 1)
+	s.answer(11, map[string]any{"jsd_page": map[string]any{
+		"params_r": "ray9", "params_t": "MTcz", "params_api": false, "script_text": cfEncode("jsd-script"),
+	}}, s.jsdSubmission(), 1)
+
+	if _, err := s.workflows().SolveChallenge(t.Context(), cfSession(t), s.url+"/", cfJSDPage); err != nil {
+		t.Fatal(err)
+	}
+	s.wantHits(map[string]int{"GET " + cfJSDScriptPath: 1, "POST " + cfJSDSubmitPath: 1})
 }
 
 func TestCloudflareSpendsNothingOnAPageWithoutAChallenge(t *testing.T) {

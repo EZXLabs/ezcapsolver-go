@@ -16,8 +16,9 @@ import (
 // refusal's code.
 var (
 	// ErrCloudflare reports a run that cannot go on: an unusable website
-	// address, a page or a step answer missing what the next step needs, or a
-	// submission Cloudflare did not accept.
+	// address, a page or a step answer missing what the next step needs, a page
+	// or script redirect pointing off the site, or a submission Cloudflare did
+	// not accept.
 	ErrCloudflare = errors.New("ext: cloudflare workflow failed")
 
 	// ErrCloudflareBrowserRequest reports a request through the caller's
