@@ -540,8 +540,8 @@ fmt.Println("token:", solved.Solution.Token)
 
 The service never visits the site here. Each step answers with what to request next, your own client sends that request, and its reply goes into a following step. Send those requests with the headers step 1 returns, from a client whose TLS fingerprint matches that browser. All steps share `CloudflareTask` and are selected by `Step`, which is required:
 
-- A challenge page runs steps 2 to 9, step 7 only when the reply to step 6's payload is at least 12 000 characters long.
-- A standalone Turnstile challenge runs step 10, then steps 4 to 8, and step 8 returns the token. Step 4 sends `Action` and `Cdata` together, an empty string for one the widget does not set.
+- A challenge page runs steps 2 to 9, step 7 only when the reply to step 6's payload is at least 12 000 characters long. Step 8 sends `IsClick` to say whether step 7 ran.
+- A standalone Turnstile challenge runs step 10, then steps 4 to 8 the same way, and step 8 returns the token. Step 4 sends `Action` and `Cdata` together, an empty string for one the widget does not set.
 - A JSD or precursor page takes step 11.
 
 Steps 1 and 10 go stale: run step 1 again when a step fails with the error code `Cloudflare_UA_NOT_SUPPORTED`, and step 10 again on `Cloudflare_TURNSTILE_VERSION_NOT_SUPPORTED`. The whole Turnstile challenge flow is in [`examples/cloudflare/cloudflare_task_proxyless.go`](./examples/cloudflare/cloudflare_task_proxyless.go).

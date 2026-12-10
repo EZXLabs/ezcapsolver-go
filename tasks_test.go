@@ -593,6 +593,23 @@ func TestCloudflareStepsSendOnlyTheirOwnFields(t *testing.T) {
 			},
 		},
 		{
+			name: "step 8 sends is_click even when false",
+			task: CloudflareTask{
+				Step:                   CloudflareStepSmallFlow,
+				SmallFlow:              "big-array-reply",
+				IsClick:                Ptr(false),
+				TurnstileScriptPayload: json.RawMessage(`{"s":4}`),
+				BigArrayPayload:        json.RawMessage(`{"s":6}`),
+			},
+			want: map[string]any{
+				"step":                     float64(8),
+				"small_flow":               "big-array-reply",
+				"is_click":                 false,
+				"turnstile_script_payload": map[string]any{"s": float64(4)},
+				"big_array_payload":        map[string]any{"s": float64(6)},
+			},
+		},
+		{
 			name: "step 11 sends is_precursor even when false",
 			task: CloudflareTask{
 				Step:               CloudflareStepJSD,
