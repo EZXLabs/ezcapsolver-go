@@ -78,8 +78,9 @@ own key before running. Ones that need a proxy read `EZCAPTCHA_PROXY`.
 
 | Example | Task type |
 | --- | --- |
-| [`cloudflare/cloud_flare_5s_task.go`](./cloudflare/cloud_flare_5s_task.go) | `CloudFlare5STask` |
-| [`cloudflare/cloud_flare_turnstile_task.go`](./cloudflare/cloud_flare_turnstile_task.go) | `CloudFlareTurnstileTask` |
+| [`cloudflare/cloudflare_5s_task.go`](./cloudflare/cloudflare_5s_task.go) | `CloudFlare5STask` |
+| [`cloudflare/cloudflare_turnstile_task.go`](./cloudflare/cloudflare_turnstile_task.go) | `CloudFlareTurnstileTask` |
+| [`cloudflare/cloudflare_task_proxyless.go`](./cloudflare/cloudflare_task_proxyless.go) | `CloudFlareTaskProxyless` |
 
 ## Akamai
 

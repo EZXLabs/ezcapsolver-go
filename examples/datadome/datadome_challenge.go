@@ -13,7 +13,7 @@
 // The ext package runs on darwin/arm64, linux/amd64 and windows/amd64.
 //
 //	EZCAPTCHA_PROXY=http://user:pass@host:port \
-//	  go run examples/datadome/datadome_workflow.go
+//	  go run examples/datadome/datadome_challenge.go
 package main
 
 import (
@@ -34,7 +34,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	cookie, err := ext.SolveDataDomeWorkflow(ctx, client, &ext.DataDomeChallenge{
+	cookie, err := ext.SolveDataDomeChallenge(ctx, client, &ext.DataDomeChallenge{
 		TargetURL: "https://example.com/signup",
 		UserAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
 			"(KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36",

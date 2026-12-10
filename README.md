@@ -72,6 +72,7 @@ A captcha type can support both forms at once, and almost every type supports th
 | :-: | :---: | :-: | --- |
 | `CloudFlare5STask` | async | [Example](#task-cloudflare5stask) | [Cloudflare 5s Challenge](https://ezxlabs.com/products/cloudflare-5s); **requires** a `proxy` and returns browser state, not a token |
 | `CloudFlareTurnstileTask` | async | [Example](#task-cloudflareturnstiletask) | [Cloudflare Turnstile](https://ezxlabs.com/products/cloudflare-turnstile); returns a token |
+| `CloudFlareTaskProxyless` | sync | [Example](#task-cloudflaretaskproxyless) | Proxyless and multi-step: challenge pages, JSD pages and standalone Turnstile challenges, selected by `Step`; your own client sends every request to the site |
 
 ### [Akamai](https://ezxlabs.com/products/akamai)
 
@@ -533,6 +534,48 @@ if err != nil {
 fmt.Println("token:", solved.Solution.Token)
 ```
 
+<a id="task-cloudflaretaskproxyless"></a>
+
+#### CloudFlareTaskProxyless
+
+The service never visits the site here. Each step answers with what to request next, your own client sends that request, and its reply goes into a following step. Send those requests with the headers step 1 returns, from a client whose TLS fingerprint matches that browser. All steps share `CloudflareTask` and are selected by `Step`, which is required:
+
+- A challenge page runs steps 2 to 9, step 7 only when the reply to step 6's payload is at least 12 000 characters long.
+- A standalone Turnstile challenge runs step 10, then steps 4 to 8, and step 8 returns the token. Step 4 sends `Action` and `Cdata` together, an empty string for one the widget does not set.
+- A JSD or precursor page takes step 11.
+
+Steps 1 and 10 go stale: run step 1 again when a step fails with the error code `Cloudflare_UA_NOT_SUPPORTED`, and step 10 again on `Cloudflare_TURNSTILE_VERSION_NOT_SUPPORTED`. The whole Turnstile challenge flow is in [`examples/cloudflare/cloudflare_task_proxyless.go`](./examples/cloudflare/cloudflare_task_proxyless.go).
+
+```go
+// Step one: the browser every request to the site has to present.
+browser, err := client.SyncSolveCloudFlareTaskProxyless(ctx, &ezcapsolver.CloudflareTask{
+	Step: ezcapsolver.CloudflareStepUAVersion,
+})
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println("user agent =", browser.Solution.UserAgent)
+
+// Standalone Turnstile, step four: the page loaded from pageURL.
+answer, err := client.SyncSolveCloudFlareTaskProxyless(ctx, &ezcapsolver.CloudflareTask{
+	Step:                       ezcapsolver.CloudflareStepTurnstileScript,
+	WebsiteURL:                 "https://example.com/",
+	TurnstilePage:              pageB64,
+	FirstFlowData5sTurnPageURL: pageURL,
+	Action:                     ezcapsolver.Ptr("login"),
+	Cdata:                      ezcapsolver.Ptr(""),
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+// Post EncodePayload to SecondFlowURL, then send the reply to step five along
+// with the whole script.
+if script, ok := answer.Solution.TurnstileScript(); ok {
+	fmt.Println("post to", script.SecondFlowURL)
+}
+```
+
 ### Akamai
 
 <a id="task-akamaiwebtaskproxyless"></a>
@@ -894,7 +937,7 @@ client, err := ezcapsolver.NewClient(
 
 ```bash
 go run examples/recaptcha_v2/recaptcha_v2_task_proxyless.go
-go run examples/cloudflare/cloud_flare_turnstile_task.go
+go run examples/cloudflare/cloudflare_turnstile_task.go
 go run examples/tls_forward/tls_task.go
 
 # About the SDK itself rather than a task type

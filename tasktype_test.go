@@ -33,12 +33,13 @@ var solverMethods = map[TaskType]string{
 	TaskTypeTLSTask:                              "SolveTLSTask",
 	TaskTypeCloudFlare5STask:                     "SolveCloudFlare5STask",
 	TaskTypeCloudFlareTurnstileTask:              "SolveCloudFlareTurnstileTask",
+	TaskTypeCloudFlareTaskProxyless:              "SolveCloudFlareTaskProxyless",
 	TaskTypeDataDomeTaskProxyless:                "SolveDataDomeTaskProxyless",
 	TaskTypeDataDomeTagsTaskProxyless:            "SolveDataDomeTagsTaskProxyless",
 	TaskTypeIncapsulaTaskProxyless:               "SolveIncapsulaTaskProxyless",
 }
 
-// TestCanonicalTaskTypeSpellings pins the wire value of all 23 types.
+// TestCanonicalTaskTypeSpellings pins the wire value of all 24 types.
 //
 // The service matches these case-insensitively, so a misspelling still works —
 // which is exactly why it would go unnoticed. The SDK is published documentation,
@@ -69,6 +70,7 @@ func TestCanonicalTaskTypeSpellings(t *testing.T) {
 		"TlsTask",
 		"CloudFlare5STask",
 		"CloudFlareTurnstileTask",
+		"CloudFlareTaskProxyless",
 		"DataDomeTaskProxyless",
 		"DataDomeTagsTaskProxyless",
 		"IncapsulaTaskProxyless",
@@ -77,8 +79,8 @@ func TestCanonicalTaskTypeSpellings(t *testing.T) {
 	if !slices.Equal(KnownTaskTypes, want) {
 		t.Errorf("known task types drifted\n got: %v\nwant: %v", KnownTaskTypes, want)
 	}
-	if len(KnownTaskTypes) != 23 {
-		t.Errorf("the catalog lists 23 supported types, this release has %d", len(KnownTaskTypes))
+	if len(KnownTaskTypes) != 24 {
+		t.Errorf("the catalog lists 24 supported types, this release has %d", len(KnownTaskTypes))
 	}
 }
 
@@ -117,13 +119,14 @@ func TestTaskModeSplit(t *testing.T) {
 		TaskTypeAkamaiWEBTaskProxyless,
 		TaskTypeAkamaiSBSDTaskProxyless,
 		TaskTypeTLSTask,
+		TaskTypeCloudFlareTaskProxyless,
 		TaskTypeDataDomeTaskProxyless,
 		TaskTypeDataDomeTagsTaskProxyless,
 		TaskTypeIncapsulaTaskProxyless,
 	}
 
-	if len(syncTypes) != 9 {
-		t.Fatalf("the catalog lists 9 synchronous types, this table has %d", len(syncTypes))
+	if len(syncTypes) != 10 {
+		t.Fatalf("the catalog lists 10 synchronous types, this table has %d", len(syncTypes))
 	}
 	for _, taskType := range KnownTaskTypes {
 		mode, known := taskType.Mode()

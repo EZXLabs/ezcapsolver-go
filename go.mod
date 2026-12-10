@@ -2,6 +2,12 @@ module github.com/EZXLabs/ezcapsolver-go
 
 go 1.26
 
-require github.com/EZXLabs/lkrequest-go v0.3.0
+require (
+	github.com/EZXLabs/lkrequest-go v0.3.0
+	golang.org/x/net v0.58.0
+)
 
-require github.com/ebitengine/purego v0.10.0 // indirect
+require (
+	github.com/ebitengine/purego v0.10.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
+)

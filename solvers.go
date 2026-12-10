@@ -336,6 +336,26 @@ func (c *EzCapSolverClient) SyncSolveCloudFlareTurnstileTask(
 	return solveSyncTyped[CloudflareTurnstileSolution](ctx, c, TaskTypeCloudFlareTurnstileTask, task)
 }
 
+// SolveCloudFlareTaskProxyless runs one step of a proxyless Cloudflare
+// challenge.
+//
+// Every step returns a [CloudflareSolution]; which fields are filled in depends
+// on [CloudflareTask.Step].
+func (c *EzCapSolverClient) SolveCloudFlareTaskProxyless(
+	ctx context.Context, task *CloudflareTask,
+) (*Solved[CloudflareSolution], error) {
+	return solveTyped[CloudflareSolution](
+		ctx, c, TaskTypeCloudFlareTaskProxyless, task, c.config.Polling)
+}
+
+// SyncSolveCloudFlareTaskProxyless solves the same task as
+// [EzCapSolverClient.SolveCloudFlareTaskProxyless] on the synchronous endpoint.
+func (c *EzCapSolverClient) SyncSolveCloudFlareTaskProxyless(
+	ctx context.Context, task *CloudflareTask,
+) (*Solved[CloudflareSolution], error) {
+	return solveSyncTyped[CloudflareSolution](ctx, c, TaskTypeCloudFlareTaskProxyless, task)
+}
+
 // -- Akamai ------------------------------------------------------------------
 
 // SolveAkamaiWEBTaskProxyless produces one round of Akamai Web sensor data.

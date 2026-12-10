@@ -154,6 +154,93 @@ func (s Cloudflare5sSolution) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(wire(s), s.Extra)
 }
 
+// CloudflareSolution is the answer to every step of a [CloudflareTask].
+//
+// Each step fills in only the fields it produces, so none is required:
+//
+//   - Step 1: UserAgent, SecChUa, SecChUaFullVersion, SecChUaFullVersionList,
+//     AcceptLanguage, SecChUaPlatformVersion.
+//   - Step 2: Payload, FirstFlowURL, EncodePayload.
+//   - Step 3: Payload, TurnPageURL.
+//   - Step 4: Payload, SecondFlowURL, TurnstileCH, EncodePayload, which
+//     [CloudflareSolution.TurnstileScript] reads out together.
+//   - Step 5: Payload, TokenURL, StatusURL, Socket, PngURL.
+//   - Step 6: Payload, EncodePayload.
+//   - Steps 7, 8 and 9: EncodePayload. On step 8 of a standalone Turnstile
+//     challenge it is the token.
+//   - Step 10: NowVersion.
+//   - Step 11: FinallyURL, EncodePayload.
+type CloudflareSolution struct {
+	// UserAgent is the browser User-Agent header (step 1).
+	UserAgent string `json:"user_agent"`
+	// SecChUa is the browser Sec-CH-UA header (step 1).
+	SecChUa string `json:"sec_ch_ua"`
+	// SecChUaFullVersion is the browser Sec-CH-UA-Full-Version header (step 1).
+	SecChUaFullVersion string `json:"sec_ch_ua_full_version"`
+	// SecChUaFullVersionList is the browser Sec-CH-UA-Full-Version-List header
+	// (step 1).
+	SecChUaFullVersionList string `json:"sec_ch_ua_full_version_list"`
+	// AcceptLanguage is the browser Accept-Language header (step 1).
+	AcceptLanguage string `json:"accept_language"`
+	// SecChUaPlatformVersion is the browser Sec-CH-UA-Platform-Version header
+	// (step 1).
+	SecChUaPlatformVersion string `json:"sec_ch_ua_platform_version"`
+	// NowVersion is the current Turnstile path version (step 10).
+	NowVersion string `json:"now_version"`
+	// Payload is the opaque state a later step takes back (steps 2 to 6). It is
+	// kept as raw JSON, to be forwarded exactly as it came.
+	Payload json.RawMessage `json:"payload"`
+	// EncodePayload is the body to post next, or the token on step 8 of a
+	// standalone Turnstile challenge (steps 2, 4, 6, 7, 8, 9, 11).
+	EncodePayload string `json:"encodePayload"`
+	// FirstFlowURL is where the challenge flow payloads are posted (step 2).
+	FirstFlowURL string `json:"first_flow_url"`
+	// TurnPageURL is the Turnstile page to load next (step 3).
+	TurnPageURL string `json:"turnPageUrl"`
+	// SecondFlowURL is where the Turnstile flow payloads are posted (step 4).
+	SecondFlowURL string `json:"second_flow_url"`
+	// TurnstileCH is the `cf-chl` header of the Turnstile flow posts (step 4).
+	TurnstileCH string `json:"TurnstilecH"`
+	// TokenURL is the probe whose `cf-chl-peek` header step 6 takes (step 5).
+	TokenURL string `json:"token_url"`
+	// StatusURL is the probe whose HTTP status step 6 takes (step 5).
+	StatusURL string `json:"status_url"`
+	// Socket reports whether the challenge flow found socket support (step 5).
+	Socket bool `json:"socket"`
+	// PngURL is the probe image step 6 takes (step 5).
+	PngURL string `json:"png_url"`
+	// FinallyURL is where the JSD or precursor submission is posted (step 11).
+	FinallyURL string `json:"finally_url"`
+	// Extra holds worker fields this release does not declare.
+	Extra map[string]any `json:"-"`
+}
+
+func (s *CloudflareSolution) UnmarshalJSON(data []byte) error {
+	type wire CloudflareSolution
+	return unmarshalWithExtra(data, (*wire)(s), &s.Extra)
+}
+
+func (s CloudflareSolution) MarshalJSON() ([]byte, error) {
+	type wire CloudflareSolution
+	return marshalWithExtra(wire(s), s.Extra)
+}
+
+// TurnstileScript returns the four fields of a step 4 answer as the
+// [CloudflareTurnstileScript] steps 5 and 7 take, and false when one of them is
+// missing.
+func (s CloudflareSolution) TurnstileScript() (CloudflareTurnstileScript, bool) {
+	payloadMissing := len(s.Payload) == 0 || string(s.Payload) == "null"
+	if payloadMissing || s.SecondFlowURL == "" || s.TurnstileCH == "" || s.EncodePayload == "" {
+		return CloudflareTurnstileScript{}, false
+	}
+	return CloudflareTurnstileScript{
+		Payload:       s.Payload,
+		SecondFlowURL: s.SecondFlowURL,
+		TurnstileCH:   s.TurnstileCH,
+		EncodePayload: s.EncodePayload,
+	}, true
+}
+
 // HCaptchaSolution is the pass returned by an HCaptcha task.
 type HCaptchaSolution struct {
 	// GeneratedPassUUID is the generated HCaptcha pass identifier.
