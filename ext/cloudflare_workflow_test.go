@@ -421,6 +421,7 @@ func (s *cfServer) challengeSite() {
 		map[string]any{"encodePayload": "enc-7"}, clicks)
 	s.answer(8, map[string]any{
 		"small_flow":                 smallFlow,
+		"is_click":                   clicks == 1,
 		"first_flow_data_5s_payload": map[string]any{"s": 3},
 		"script_5s_payload":          map[string]any{"s": 2},
 		"turnstile_script_payload":   map[string]any{"s": 4},
@@ -710,6 +711,7 @@ func (s *cfServer) turnstileSite(scenario turnstileScenario) {
 		"type":                     "CloudFlareTaskProxyless",
 		"step":                     8,
 		"small_flow":               "big-array-reply",
+		"is_click":                 false,
 		"turnstile_script_payload": map[string]any{"s": 4},
 		"big_array_payload":        map[string]any{"s": 6},
 	}, map[string]any{"encodePayload": "0.token-value"}, later)

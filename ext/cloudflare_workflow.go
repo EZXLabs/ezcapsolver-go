@@ -657,7 +657,8 @@ func (r *cloudflareRun) turnstileCore(ctx context.Context, run turnstileRun) (st
 		return "", err
 	}
 	lastReply := reply.Text()
-	if utf8.RuneCountInString(lastReply) >= clickThreshold {
+	clicked := utf8.RuneCountInString(lastReply) >= clickThreshold
+	if clicked {
 		r.logger().DebugContext(ctx, "the big-array reply asks for a click")
 		if err := sleepFor(ctx, clickDelay); err != nil {
 			return "", err
@@ -687,6 +688,7 @@ func (r *cloudflareRun) turnstileCore(ctx context.Context, run turnstileRun) (st
 	smallFlowTask := &ezcapsolver.CloudflareTask{
 		Step:                   ezcapsolver.CloudflareStepSmallFlow,
 		SmallFlow:              lastReply,
+		IsClick:                ezcapsolver.Ptr(clicked),
 		TurnstileScriptPayload: script.Payload,
 		BigArrayPayload:        bigArray.Payload,
 	}
