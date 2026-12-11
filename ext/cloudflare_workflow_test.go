@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/EZXLabs/ezcapsolver-go"
 	"github.com/EZXLabs/ezcapsolver-go/ext"
@@ -100,6 +101,9 @@ type cfServer struct {
 	mu      sync.Mutex
 	answers []*cfAnswer
 	hits    map[string]int
+	// lastAt is when each route, each post body and each step was last
+	// requested.
+	lastAt map[string]time.Time
 
 	// How the site and Cloudflare answer.
 	bigArrayReply string
@@ -112,8 +116,14 @@ type cfServer struct {
 // newCFServer starts the server with every route a run may touch.
 func newCFServer(t *testing.T) *cfServer {
 	t.Helper()
+	// Every run that reaches step 8 would wait a second before it; the test of
+	// that pause sets its own.
+	previousDelay := *ext.SmallFlowDelay
+	*ext.SmallFlowDelay = 0
+	t.Cleanup(func() { *ext.SmallFlowDelay = previousDelay })
+
 	s := &cfServer{
-		t: t, hits: map[string]int{},
+		t: t, hits: map[string]int{}, lastAt: map[string]time.Time{},
 		bigArrayReply: "big-array-reply", imageType: "image/png",
 		verdictStatus: http.StatusOK, verdictBody: "<html>welcome</html>",
 		jsdLocation: cfJSDScriptPath,
@@ -215,8 +225,10 @@ func (s *cfServer) route(mux *http.ServeMux, pattern string, serve func(http.Res
 		body, _ := io.ReadAll(r.Body)
 		s.mu.Lock()
 		s.hits[pattern]++
+		s.lastAt[pattern] = time.Now()
 		if r.Method == http.MethodPost {
 			s.hits[pattern+" "+string(body)]++
+			s.lastAt[pattern+" "+string(body)] = time.Now()
 		}
 		s.mu.Unlock()
 		serve(w, r, string(body))
@@ -244,6 +256,7 @@ func (s *cfServer) api(w http.ResponseWriter, r *http.Request) {
 		s.t.Errorf("the API was sent something that is not JSON: %v", err)
 	}
 	s.mu.Lock()
+	s.lastAt[fmt.Sprintf("step %v", envelope.Task["step"])] = time.Now()
 	var chosen *cfAnswer
 	for _, answer := range s.answers {
 		if answer.got < answer.want && answer.match(envelope.Task) {
@@ -838,6 +851,25 @@ func TestCloudflareTurnstileReturnsTheStep8Token(t *testing.T) {
 		"POST /flow/2 enc-4": 1, "POST /flow/2 enc-6": 1, "POST /flow/2 enc-7": 0,
 		"GET /probe/status": 1, "GET /probe/image.png": 1, "GET /probe/token": 1,
 	})
+}
+
+// TestCloudflareWaitsBeforeStep8 checks that the pause before step 8 is taken
+// after the big-array reply, right before the step.
+func TestCloudflareWaitsBeforeStep8(t *testing.T) {
+	s := newCFServer(t)
+	const pause = 200 * time.Millisecond
+	*ext.SmallFlowDelay = pause
+	s.turnstileSite(s.completing("b"))
+
+	if _, err := solveWidget(t, s.workflows(), cfSession(t)); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	gap := s.lastAt["step 8"].Sub(s.lastAt["POST /flow/2 enc-6"])
+	s.mu.Unlock()
+	if gap < pause {
+		t.Errorf("step 8 was asked %v after the big-array reply, want at least %v", gap, pause)
+	}
 }
 
 func TestCloudflareTurnstileFinishesWithoutTheTokenProbe(t *testing.T) {
