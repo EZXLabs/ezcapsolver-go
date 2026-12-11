@@ -397,6 +397,46 @@ func TestSyncSolveKeepsTheAssignedTaskID(t *testing.T) {
 	}
 }
 
+// TestSyncFailureKeepsTheTaskIDTheServiceReturned checks that a failed
+// synchronous task keeps the ID the service sent with it. Whether one is there
+// depends on the stage the task failed at: a worker failure arrives over HTTP
+// 200 and can carry it, while an error raised before the task exists has none.
+func TestSyncFailureKeepsTheTaskIDTheServiceReturned(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		status int
+		body   string
+		want   string
+	}{
+		"a worker failure with its ID": {
+			http.StatusOK,
+			`{"errorId":1,"errorCode":"ERROR_CAPTCHA_UNSOLVABLE","taskId":"sync-1","status":"error"}`,
+			"sync-1",
+		},
+		"a refusal before the task exists": {
+			http.StatusInternalServerError, `{"errorId":1,"errorCode":"ERROR_ZERO_BALANCE"}`, "",
+		},
+		"a null ID": {
+			http.StatusOK, `{"errorId":1,"errorCode":"ERROR_CAPTCHA_UNSOLVABLE","taskId":null}`, "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := newFakeService(t, map[string]func(int) (int, string){
+				pathCreateSyncTask: func(int) (int, string) { return testCase.status, testCase.body },
+			})
+			client := newTestClient(t, service)
+
+			_, err := client.SyncSolve(t.Context(), TaskTypeTLSTask, map[string]any{})
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("got %v, want an *APIError", err)
+			}
+			if apiErr.TaskID != testCase.want || TaskIDOf(err) != testCase.want {
+				t.Errorf("TaskID = %q, TaskIDOf = %q, want %q", apiErr.TaskID, TaskIDOf(err), testCase.want)
+			}
+		})
+	}
+}
+
 // TestClassificationSolverEndToEnd checks typed decoding and the original result.
 func TestClassificationSolverEndToEnd(t *testing.T) {
 	raw := `{"type":"multi","objects":[1,4],"confidence":0.9}`
