@@ -155,7 +155,8 @@ func requiredOption(options jsonValue, key string) (string, error) {
 // The reference flow searches the whole script from that position, so a word
 // boundary there sees the text before it. That text is always the `}` closing
 // the object, which no word character is, so searching the rest of the script
-// on its own finds the same match.
+// on its own finds the same match. The literal must be a path on the page's
+// own origin; see isSitePath.
 func readAddress(address *regexp.Regexp, script string, from int, what string) (string, error) {
 	found := address.FindStringSubmatch(script[from:])
 	if found == nil {
@@ -168,7 +169,23 @@ func readAddress(address *regexp.Regexp, script string, from int, what string) (
 	if decoded == "" {
 		return "", pageError(what + " is empty")
 	}
+	if !isSitePath(decoded) {
+		return "", pageError(what + " is not a path on the site")
+	}
 	return decoded, nil
+}
+
+// isSitePath reports whether a page literal is a path on the page's own
+// origin.
+//
+// Both literals are appended to the origin as text, so they must start with a
+// single `/`. Anything else moves the address off the site: `@host` turns the
+// origin into userinfo, `.suffix` or `suffix` extends its host, and `:port`
+// changes its port. A leading `//` or `/\` would name another host to any URL
+// resolver, such as a browser's.
+func isSitePath(address string) bool {
+	return strings.HasPrefix(address, "/") &&
+		!strings.HasPrefix(address, "//") && !strings.HasPrefix(address, `/\`)
 }
 
 // JSDParams are the parameters of a JSD or precursor page, from

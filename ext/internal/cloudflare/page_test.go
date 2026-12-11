@@ -108,6 +108,39 @@ func TestABrokenChallengePageIsRejected(t *testing.T) {
 	}
 }
 
+func TestALiteralPointingOffTheSiteIsRejected(t *testing.T) {
+	const script = "/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1?ray=ray123"
+	const history = `\/?__cf_chl_rt_tk`
+	cases := []struct {
+		old, new, what string
+	}{
+		// Appended to the origin, these make it userinfo, extend its host or
+		// change its port.
+		{script, "@127.0.0.1:2379/version", "challenge script address"},
+		{script, ".attacker.example/x.js", "challenge script address"},
+		{script, "attacker.example/x.js", "challenge script address"},
+		{script, ":8443/x.js", "challenge script address"},
+		// These name another host to a URL resolver.
+		{script, "//attacker.example/x.js", "challenge script address"},
+		{script, `/\\attacker.example/x.js`, "challenge script address"},
+		{script, "https://attacker.example/x.js", "challenge script address"},
+		{history, `@attacker.example\/?__cf_chl_rt_tk`, "history path"},
+		{history, `\/\/attacker.example\/?__cf_chl_rt_tk`, "history path"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.new, func(t *testing.T) {
+			page := strings.Replace(challengePage, testCase.old, testCase.new, 1)
+			if page == challengePage {
+				t.Fatalf("the replacement of %q changed nothing", testCase.old)
+			}
+			_, err := ParseChallengePage(page, "https://example.com")
+			if want := testCase.what + " is not a path on the site"; err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("want an error saying %q, got %v", want, err)
+			}
+		})
+	}
+}
+
 func TestJSDParamsAreReadLikeTheReference(t *testing.T) {
 	page := func(object string) string {
 		return "<script>window.__CF$cv$params=" + object + ";</script>"

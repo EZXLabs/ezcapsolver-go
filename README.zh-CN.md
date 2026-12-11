@@ -536,8 +536,8 @@ fmt.Println("token:", solved.Solution.Token)
 
 这个任务里服务端不访问目标站点。每一步告诉你下一个要发的请求，由你自己的客户端发出，再把响应交给后面的步骤。这些请求要带上第 1 步返回的请求头，客户端的 TLS 指纹也要和那个浏览器一致。所有步骤共用 `CloudflareTask`，靠必填的 `Step` 区分：
 
-- challenge 页面走第 2 到 9 步；第 6 步载荷的响应达到 12000 个字符时才需要第 7 步。
-- 独立 Turnstile challenge 先走第 10 步，再走第 4 到 8 步，第 8 步返回 token。第 4 步要同时发 `Action` 和 `Cdata`，组件没设置的传空字符串。
+- challenge 页面走第 2 到 9 步；第 6 步载荷的响应达到 12000 个字符时才需要第 7 步，第 8 步要用 `IsClick` 说明第 7 步是否跑过。
+- 独立 Turnstile challenge 先走第 10 步，再按同样的规则走第 4 到 8 步，第 8 步返回 token。第 4 步要同时发 `Action` 和 `Cdata`，组件没设置的传空字符串。
 - JSD 或 precursor 页面走第 11 步。
 
 第 1 步和第 10 步的结果会过期：某一步报错误码 `Cloudflare_UA_NOT_SUPPORTED` 时重跑第 1 步，报 `Cloudflare_TURNSTILE_VERSION_NOT_SUPPORTED` 时重跑第 10 步。完整的 Turnstile challenge 流程见 [`examples/cloudflare/cloudflare_task_proxyless.go`](./examples/cloudflare/cloudflare_task_proxyless.go)。

@@ -19,7 +19,7 @@
 //     builds the big-array payload; post it the same way.
 //  4. A reply of 12 000 characters or more needs step 7's click payload, whose
 //     reply then stands in for it.
-//  5. Step 8 turns the last reply into the token.
+//  5. Step 8 turns the last reply into the token, told whether step 7 ran.
 //
 // A challenge page runs steps 2 to 9 around the same core, and a JSD or
 // precursor page takes step 11 alone; CloudflareTask describes both.
@@ -148,7 +148,8 @@ func main() {
 
 	// Step 7, only for a long reply: a click payload, whose reply stands in.
 	lastReply := bigArrayReply
-	if utf8.RuneCountInString(bigArrayReply) >= clickThreshold {
+	clicked := utf8.RuneCountInString(bigArrayReply) >= clickThreshold
+	if clicked {
 		time.Sleep(time.Second)
 		click, err := client.SyncSolveCloudFlareTaskProxyless(ctx, &ezcapsolver.CloudflareTask{
 			Step:                       ezcapsolver.CloudflareStepClickPayload,
@@ -165,10 +166,11 @@ func main() {
 		lastReply = clickReply
 	}
 
-	// Step 8: the token.
+	// Step 8: the token, from the last reply and whether step 7 ran.
 	token, err := client.SyncSolveCloudFlareTaskProxyless(ctx, &ezcapsolver.CloudflareTask{
 		Step:                   ezcapsolver.CloudflareStepSmallFlow,
 		SmallFlow:              lastReply,
+		IsClick:                ezcapsolver.Ptr(clicked),
 		TurnstileScriptPayload: script.Payload,
 		BigArrayPayload:        bigArray.Solution.Payload,
 	})

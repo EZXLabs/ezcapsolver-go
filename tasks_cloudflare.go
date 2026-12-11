@@ -111,7 +111,8 @@ const (
 	// the big-array one. A shorter reply goes straight to step 8.
 	CloudflareStepClickPayload CloudflareStep = 7
 	// CloudflareStepSmallFlow is step 8: the small-array payload of a challenge
-	// page, or the token of a standalone Turnstile challenge.
+	// page, or the token of a standalone Turnstile challenge. Tell it whether
+	// step 7 ran with [CloudflareTask.IsClick].
 	CloudflareStepSmallFlow CloudflareStep = 8
 	// CloudflareStepFinalSubmit is step 9: the form a challenge page submits at
 	// the end of its flow.
@@ -197,9 +198,9 @@ type CloudflareJsdPage struct {
 //   - A JSD or precursor page runs step 11.
 //
 // Each field names the steps that send it. A field left unset is not sent, so
-// every step keeps its exact wire shape. Action, Cdata, OkToken and IsPrecursor
-// are pointers because some steps send them empty or false; set them with
-// [Ptr].
+// every step keeps its exact wire shape. Action, Cdata, OkToken, IsClick and
+// IsPrecursor are pointers because some steps send them empty or false; set
+// them with [Ptr].
 type CloudflareTask struct {
 	// Step is the step to run. Required; leaving it zero sends
 	// [CloudflareStepUAVersion], the step every flow starts with.
@@ -271,6 +272,9 @@ type CloudflareTask struct {
 	// SmallFlow is the reply to posting the step 6 payload, or the step 7 one
 	// when step 7 ran (step 8).
 	SmallFlow string `json:"small_flow,omitzero"`
+	// IsClick reports whether step 7 ran, that is whether SmallFlow is the
+	// reply to the click payload (step 8).
+	IsClick *bool `json:"is_click,omitzero"`
 	// SmallArrayResponse is the reply to posting the step 8 payload to
 	// `first_flow_url` (step 9).
 	SmallArrayResponse string `json:"small_array_response,omitzero"`
