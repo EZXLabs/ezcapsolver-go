@@ -139,6 +139,20 @@ func (c *EzCapSolverClient) Close() {
 // key and the SDK proxy are replaced with a placeholder.
 func (c *EzCapSolverClient) Config() ClientConfig { return c.config }
 
+// String renders the client by its configuration, with the credentials
+// replaced.
+//
+// fmt prints unexported fields, and never calls the Stringer of one, so without
+// this %v, %+v and slog's text handler would print the client key, twice, and
+// the proxy with its password. The receiver is a value so that printing a
+// dereferenced client is covered too.
+func (c EzCapSolverClient) String() string {
+	return "EzCapSolverClient{" + c.config.String() + "}"
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (c EzCapSolverClient) GoString() string { return c.String() }
+
 // Logger returns the logger the client writes to: the one [WithLogger] set, or
 // one that discards everything.
 //

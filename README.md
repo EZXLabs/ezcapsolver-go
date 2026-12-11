@@ -848,7 +848,7 @@ client, err := ezcapsolver.NewClient(
 | `WithHTTPClient` | a new one | Custom transport or instrumentation |
 | `WithLogger` | discard | See [Logging](#-logging) |
 
-Everything checkable is checked when the client is built rather than on the first request — a misconfiguration surfaces before anything is billed. Printing a `ClientConfig` is safe: the key and proxy are replaced with `[REDACTED]`.
+Everything checkable is checked when the client is built rather than on the first request — a misconfiguration surfaces before anything is billed. Printing the client or its `ClientConfig` is safe: the key and proxy are replaced with `[REDACTED]`.
 
 The two timeout budgets are kept apart deliberately. A synchronous call blocks until the worker returns, and the service allows up to three minutes for some types; sharing the 30-second budget would cut off a call that **has already been billed** and has no task ID to recover the result with.
 

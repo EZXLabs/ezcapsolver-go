@@ -842,7 +842,7 @@ client, err := ezcapsolver.NewClient(
 | `WithHTTPClient` | 新建一个 | 自定义 transport 或埋点 |
 | `WithLogger` | 丢弃 | 见[日志](#-日志) |
 
-所有可校验的配置都在构造客户端时校验，而不是首次请求时——配错了在扣费之前就会暴露。打印 `ClientConfig` 是安全的：密钥与 proxy 会被替换成 `[REDACTED]`。
+所有可校验的配置都在构造客户端时校验，而不是首次请求时——配错了在扣费之前就会暴露。打印客户端或它的 `ClientConfig` 都是安全的：密钥与 proxy 会被替换成 `[REDACTED]`。
 
 两条超时预算是刻意分开的。同步调用会阻塞到 worker 返回，服务端给部分类型三分钟；共用 30 秒会掐断一个**已经扣费**、且没有 task ID 可找回结果的调用。
 
