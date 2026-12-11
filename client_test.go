@@ -350,7 +350,7 @@ func TestTypedSolverEndToEnd(t *testing.T) {
 }
 
 // TestSyncSolverEndToEnd runs a synchronous convenience method, which answers in
-// one request and carries no task ID.
+// one request.
 func TestSyncSolverEndToEnd(t *testing.T) {
 	solution := `{"status":1,"code":200,"headers":{"a":"b"},"cookies":{},"body":"<html/>"}`
 	service := newFakeService(t, map[string]func(int) (int, string){
@@ -532,7 +532,7 @@ func TestEscapeHatchIsSymmetric(t *testing.T) {
 		t.Error("a polled task must carry its task ID")
 	}
 	if synced.TaskID != "" {
-		t.Errorf("the synchronous endpoint assigns no task ID, got %q", synced.TaskID)
+		t.Errorf("the fake sends no task ID with the synchronous result, got %q", synced.TaskID)
 	}
 
 	if service.countOf(pathCreateSyncTask) != 1 || service.countOf(pathGetTaskResult) != 1 {
@@ -593,8 +593,9 @@ func TestEscapeHatch(t *testing.T) {
 }
 
 // TestCreateSyncTaskRejectsProcessing checks that the one status the synchronous
-// endpoint must never return is reported. There would be no task ID to follow up
-// with, so returning it as a result would strand the caller.
+// endpoint must never return is reported. The synchronous deployment has no
+// result query to follow up with, so returning it as a result would strand the
+// caller.
 func TestCreateSyncTaskRejectsProcessing(t *testing.T) {
 	service := newFakeService(t, map[string]func(int) (int, string){
 		pathCreateSyncTask: ok(`{"errorId":0,"status":"processing"}`),

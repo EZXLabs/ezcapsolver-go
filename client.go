@@ -365,8 +365,8 @@ func (c *EzCapSolverClient) SyncSolve(
 // and the synchronous counterpart of [EzCapSolverClient.CreateTask]. Prefer
 // SyncSolve unless you need the raw [TaskResult].
 //
-// The synchronous endpoint blocks until the worker answers and returns no task
-// ID, so it gets its own, much longer timeout — see [WithSyncTimeout].
+// The synchronous endpoint blocks until the worker answers, so it gets its own,
+// much longer timeout — see [WithSyncTimeout].
 func (c *EzCapSolverClient) CreateSyncTask(
 	ctx context.Context, taskType TaskType, params any,
 ) (*TaskResult, error) {
@@ -387,7 +387,7 @@ func (c *EzCapSolverClient) CreateSyncTask(
 	}
 	if result.IsProcessing() {
 		return nil, &UnexpectedResponseError{
-			Reason: "createSyncTask returned status `processing`, which has no task ID to follow up on",
+			Reason: "createSyncTask returned status `processing`, which the synchronous endpoint offers no way to follow up on",
 		}
 	}
 

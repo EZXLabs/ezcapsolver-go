@@ -5,7 +5,7 @@
 // Task type: `ReCaptchaV2Classification`
 //
 // This is a synchronous type: the answer comes back from the request that
-// created the task, with no polling and no task ID.
+// created the task, with no polling.
 //
 // The answer exposes Type, HasObject, Objects and Extra directly. IsMulti and
 // IsSingle identify the result kind; unknown kinds keep their type and fields.
