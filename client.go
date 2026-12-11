@@ -139,6 +139,20 @@ func (c *EzCapSolverClient) Close() {
 // key and the SDK proxy are replaced with a placeholder.
 func (c *EzCapSolverClient) Config() ClientConfig { return c.config }
 
+// String renders the client by its configuration, with the credentials
+// replaced.
+//
+// fmt prints unexported fields, and never calls the Stringer of one, so without
+// this %v, %+v and slog's text handler would print the client key, twice, and
+// the proxy with its password. The receiver is a value so that printing a
+// dereferenced client is covered too.
+func (c EzCapSolverClient) String() string {
+	return "EzCapSolverClient{" + c.config.String() + "}"
+}
+
+// GoString covers the %#v verb, which ignores Stringer.
+func (c EzCapSolverClient) GoString() string { return c.String() }
+
 // Logger returns the logger the client writes to: the one [WithLogger] set, or
 // one that discards everything.
 //
@@ -351,8 +365,8 @@ func (c *EzCapSolverClient) SyncSolve(
 // and the synchronous counterpart of [EzCapSolverClient.CreateTask]. Prefer
 // SyncSolve unless you need the raw [TaskResult].
 //
-// The synchronous endpoint blocks until the worker answers and returns no task
-// ID, so it gets its own, much longer timeout — see [WithSyncTimeout].
+// The synchronous endpoint blocks until the worker answers, so it gets its own,
+// much longer timeout — see [WithSyncTimeout].
 func (c *EzCapSolverClient) CreateSyncTask(
 	ctx context.Context, taskType TaskType, params any,
 ) (*TaskResult, error) {
@@ -373,7 +387,7 @@ func (c *EzCapSolverClient) CreateSyncTask(
 	}
 	if result.IsProcessing() {
 		return nil, &UnexpectedResponseError{
-			Reason: "createSyncTask returned status `processing`, which has no task ID to follow up on",
+			Reason: "createSyncTask returned status `processing`, which the synchronous endpoint offers no way to follow up on",
 		}
 	}
 

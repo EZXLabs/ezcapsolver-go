@@ -113,6 +113,7 @@ func parseAPIResponse(status int, body []byte, target any) error {
 			HTTPStatus:       status,
 			Errors:           validationErrors(body),
 			RequestID:        envelope.RequestID,
+			TaskID:           failedTaskID(body),
 		}
 	}
 	if !ok {
@@ -140,6 +141,20 @@ func validationErrors(body []byte) map[string]string {
 		return nil
 	}
 	return envelope.Errors
+}
+
+// failedTaskID returns the task ID a failure carries, or "" when it carries
+// none. Only /createSyncTask sends one with a failure, and only when the task got
+// far enough to be given one; a failed poll echoes none, and polling attaches
+// the ID it polled.
+func failedTaskID(body []byte) string {
+	var envelope struct {
+		TaskID string `json:"taskId"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return ""
+	}
+	return envelope.TaskID
 }
 
 // statusOnlyError reports a non-success status whose body carried no envelope,

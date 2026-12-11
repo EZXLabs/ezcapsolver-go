@@ -21,6 +21,21 @@ func TestObjectEndSkipsAnEscapedQuote(t *testing.T) {
 	}
 }
 
+// TestObjectEndSkipsALineContinuation checks every line break a backslash can
+// continue a string over, CRLF included, while a raw one still ends it.
+func TestObjectEndSkipsALineContinuation(t *testing.T) {
+	for _, lineBreak := range []string{"\n", "\r", "\r\n"} {
+		source := "{a: 'x\\" + lineBreak + "}'} tail"
+		end, ok := objectEnd(source)
+		if want := "{a: 'x\\" + lineBreak + "}'}"; !ok || source[:end] != want {
+			t.Errorf("%q: got %q, %v; want %q", lineBreak, source[:end], ok, want)
+		}
+	}
+	if end, ok := objectEnd("{a: 'x\r\n'}"); ok {
+		t.Errorf("a raw CRLF closed the object at %d", end)
+	}
+}
+
 func TestObjectEndRejectsWhatIsNotAClosedObject(t *testing.T) {
 	for _, source := range []string{"{a: 'x'", "{a: 'x}", "not an object", "{a: 'x\n'}", "{// open"} {
 		if end, ok := objectEnd(source); ok {

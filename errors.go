@@ -90,8 +90,10 @@ type APIError struct {
 	Errors map[string]string
 	// RequestID is the service-side request tracking identifier, when present.
 	RequestID string
-	// TaskID is filled in by the SDK for failures after a task was created; the
-	// service does not echo it back.
+	// TaskID identifies the task the failure belongs to, when known. A failed
+	// synchronous task carries the one the service returned, which depends on
+	// the stage it failed at; for a failed poll, which echoes none, the SDK
+	// fills in the ID it polled.
 	TaskID string
 }
 

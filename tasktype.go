@@ -49,7 +49,7 @@ const (
 	TaskTypeCloudFlareTurnstileTask              TaskType = "CloudFlareTurnstileTask"
 
 	// Synchronous types, executed with /createSyncTask, which returns the
-	// terminal result inline and no task ID.
+	// terminal result inline, without polling.
 
 	TaskTypeRecaptchaV2Classification TaskType = "ReCaptchaV2Classification"
 	TaskTypeFunCaptchaClassification  TaskType = "FunCaptchaClassification"

@@ -232,6 +232,44 @@ func TestConfigDebugOutputRedactsCredentials(t *testing.T) {
 	})
 }
 
+// TestClientDebugOutputRedactsCredentials checks that printing the client
+// itself hides the key and the proxy. The client keeps both in unexported
+// fields, and fmt does not call the Stringer of an unexported field, so the
+// redaction of ClientConfig does not reach them on its own.
+func TestClientDebugOutputRedactsCredentials(t *testing.T) {
+	client, err := NewClient(
+		WithClientKey("super-secret-key"),
+		WithProxy("http://user:hunter2@proxy.example.com:8080"),
+	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var text strings.Builder
+	slog.New(slog.NewTextHandler(&text, nil)).Info("built", "client", client)
+
+	for _, rendered := range []string{
+		fmt.Sprint(client),
+		fmt.Sprintf("%v", client),
+		fmt.Sprintf("%+v", client),
+		fmt.Sprintf("%#v", client),
+		//lint:ignore S1025 the point is to check this verb, not to render the value
+		fmt.Sprintf("%s", client),
+		fmt.Sprintf("%+v", *client),
+		fmt.Sprintf("%#v", *client),
+		text.String(),
+	} {
+		if strings.Contains(rendered, "super-secret-key") {
+			t.Errorf("the client key leaked: %s", rendered)
+		}
+		if strings.Contains(rendered, "hunter2") || strings.Contains(rendered, "proxy.example.com") {
+			t.Errorf("the proxy leaked: %s", rendered)
+		}
+		if !strings.Contains(rendered, redactedPlaceholder) {
+			t.Errorf("expected a redaction marker in %s", rendered)
+		}
+	}
+}
+
 // TestWithHTTPClientIsUsed checks that an injected client actually carries the
 // requests, which is how a caller plugs in their own transport or instrumentation.
 func TestWithHTTPClientIsUsed(t *testing.T) {

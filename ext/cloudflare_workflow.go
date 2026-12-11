@@ -707,6 +707,9 @@ func (r *cloudflareRun) turnstileCore(ctx context.Context, run turnstileRun) (st
 		smallFlowTask.FirstFlowData5sPayload = run.challenge.firstFlowPayload
 		smallFlowTask.Script5sPayload = run.challenge.scriptPayload
 	}
+	if err := sleepFor(ctx, smallFlowDelay); err != nil {
+		return "", err
+	}
 	smallFlow, err := r.step(ctx, smallFlowTask)
 	if err != nil {
 		return "", err
@@ -716,6 +719,10 @@ func (r *cloudflareRun) turnstileCore(ctx context.Context, run turnstileRun) (st
 	}
 	return smallFlow.EncodePayload, nil
 }
+
+// smallFlowDelay is the pause before step 8, the last step of every Turnstile.
+// It is a variable only so that tests can shorten it.
+var smallFlowDelay = 2500 * time.Millisecond
 
 // probeStatus is `status_<code>` of the status probe, retrying a failed request
 // once (`get_status`).

@@ -57,6 +57,23 @@ func TestAChallengePageParsesIntoMainBody(t *testing.T) {
 	}
 }
 
+// TestAnOptionContinuedOverALineBreakParses checks that a line continuation in
+// an option, CRLF included, is dropped from its value as the reference flow's
+// json5 drops it.
+func TestAnOptionContinuedOverALineBreakParses(t *testing.T) {
+	for _, lineBreak := range []string{"\n", "\r", "\r\n"} {
+		page := strings.Replace(challengePage, "md: 'md-value'", "md: 'md-\\"+lineBreak+"value'", 1)
+		mainBody, err := ParseChallengePage(page, "https://example.com")
+		if err != nil {
+			t.Errorf("%q: %v", lineBreak, err)
+			continue
+		}
+		if got := payloadJSON(t, mainBody.Payload); got != optionsJSON {
+			t.Errorf("%q: payload\n got: %s\nwant: %s", lineBreak, got, optionsJSON)
+		}
+	}
+}
+
 func TestThePayloadEscapesNonASCIILikePython(t *testing.T) {
 	page := strings.Replace(challengePage, "cZone: 'example.com'", "cZone: 'b\u00fccher.example'", 1)
 	mainBody, err := ParseChallengePage(page, "https://example.com")

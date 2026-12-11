@@ -94,14 +94,14 @@ func runSolverRoutingCase(
 			t.Errorf("type: got %v, want %s", created["type"], taskType)
 		}
 
-		// The synchronous endpoint answers inline, so nothing is polled
-		// and there is no task ID to hand back.
+		// The synchronous endpoint answers inline, so nothing is polled.
+		// The fake sends no task ID with it, so none comes back.
 		if sync {
 			if service.countOf(pathGetTaskResult) != 0 {
 				t.Error("a synchronous task must not be polled")
 			}
 			if id := results[0].Elem().FieldByName("TaskID").String(); id != "" {
-				t.Errorf("a synchronous task has no ID, got %q", id)
+				t.Errorf("the fake sends no task ID, got %q", id)
 			}
 		}
 	})
