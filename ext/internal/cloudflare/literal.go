@@ -84,13 +84,17 @@ func objectEnd(source string) (int, bool) {
 // closingQuote returns the index of the quote that closes the string literal
 // opened at start.
 //
-// A backslash escapes whatever follows it. A raw line break ends the search,
+// A backslash escapes whatever follows it, and a CRLF as a whole: that is a
+// line continuation, which the decoder drops. A raw line break ends the search,
 // since a JavaScript string cannot hold one.
 func closingQuote(source string, start int) (int, bool) {
 	quote := source[start]
 	for index := start + 1; index < len(source); index++ {
 		switch source[index] {
 		case '\\':
+			if strings.HasPrefix(source[index+1:], "\r\n") {
+				index++
+			}
 			index++
 		case '\n', '\r':
 			return 0, false
