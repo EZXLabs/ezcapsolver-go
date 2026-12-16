@@ -116,8 +116,8 @@ type cfServer struct {
 // newCFServer starts the server with every route a run may touch.
 func newCFServer(t *testing.T) *cfServer {
 	t.Helper()
-	// Every run that reaches step 8 would wait a second before it; the test of
-	// that pause sets its own.
+	// A challenge page would pause before step 8; the tests of that pause set
+	// their own.
 	previousDelay := *ext.SmallFlowDelay
 	*ext.SmallFlowDelay = 0
 	t.Cleanup(func() { *ext.SmallFlowDelay = previousDelay })
@@ -853,22 +853,42 @@ func TestCloudflareTurnstileReturnsTheStep8Token(t *testing.T) {
 	})
 }
 
-// TestCloudflareWaitsBeforeStep8 checks that the pause before step 8 is taken
-// after the big-array reply, right before the step.
-func TestCloudflareWaitsBeforeStep8(t *testing.T) {
+// step8Gap is how long after the big-array reply step 8 was asked.
+func (s *cfServer) step8Gap() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastAt["step 8"].Sub(s.lastAt["POST /flow/2 enc-6"])
+}
+
+// TestCloudflareChallengePageWaitsBeforeStep8 checks that a challenge page
+// pauses after the big-array reply, right before step 8.
+func TestCloudflareChallengePageWaitsBeforeStep8(t *testing.T) {
 	s := newCFServer(t)
 	const pause = 200 * time.Millisecond
+	*ext.SmallFlowDelay = pause
+	s.challengeSite()
+
+	if _, err := s.clearChallengePage(s.workflows()); err != nil {
+		t.Fatal(err)
+	}
+	if gap := s.step8Gap(); gap < pause {
+		t.Errorf("step 8 was asked %v after the big-array reply, want at least %v", gap, pause)
+	}
+}
+
+// TestCloudflareTurnstileGoesStraightToStep8 checks that a standalone Turnstile
+// does not pause before step 8.
+func TestCloudflareTurnstileGoesStraightToStep8(t *testing.T) {
+	s := newCFServer(t)
+	const pause = time.Second
 	*ext.SmallFlowDelay = pause
 	s.turnstileSite(s.completing("b"))
 
 	if _, err := solveWidget(t, s.workflows(), cfSession(t)); err != nil {
 		t.Fatal(err)
 	}
-	s.mu.Lock()
-	gap := s.lastAt["step 8"].Sub(s.lastAt["POST /flow/2 enc-6"])
-	s.mu.Unlock()
-	if gap < pause {
-		t.Errorf("step 8 was asked %v after the big-array reply, want at least %v", gap, pause)
+	if gap := s.step8Gap(); gap >= pause {
+		t.Errorf("step 8 was asked %v after the big-array reply, want no pause", gap)
 	}
 }
 
