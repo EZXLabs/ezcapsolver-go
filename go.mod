@@ -3,7 +3,7 @@ module github.com/EZXLabs/ezcapsolver-go
 go 1.26.0
 
 require (
-	github.com/EZXLabs/lkrequest-go v0.3.0
+	github.com/EZXLabs/lkrequest-go v0.3.1
 	golang.org/x/net v0.64.0
 )
 
