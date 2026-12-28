@@ -15,9 +15,9 @@ go run examples/recaptcha_v2/recaptcha_v2_task_proxyless.go
 
 所有示例都使用占位密钥 `YOUR_API_KEY`，运行前替换成你自己的密钥；需要代理的从 `EZCAPTCHA_PROXY` 读。
 
-> 每次运行都会创建真实任务并**计费**，worker 失败也照扣。reCAPTCHA v2 与 hCaptcha
-> 两个示例指向厂商自己的 demo 页面，可以直接跑通；其余示例里的 site key 是占位值，
-> 需要你替换。
+> 每次运行都会创建真实任务。只有成功的任务才扣费，失败或超时的任务稍后会退款。
+> reCAPTCHA v2 与 hCaptcha 两个示例指向厂商自己的 demo 页面，可以直接跑通；其余示例里的
+> site key 是占位值，需要你替换。
 
 ## SDK 本身
 

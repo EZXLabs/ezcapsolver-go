@@ -18,10 +18,10 @@ images from `examples/fixtures/`.
 Every example passes the placeholder key `YOUR_API_KEY`; replace it with your
 own key before running. Ones that need a proxy read `EZCAPTCHA_PROXY`.
 
-> Every run creates a real task and is billed, whether or not the worker
-> succeeds. The reCAPTCHA v2 and hCaptcha examples point at the vendors' own
-> demo pages and work as written; the rest carry placeholder site keys for you
-> to fill in.
+> Every run creates a real task. Only successful tasks are charged: one that
+> fails or times out is refunded shortly afterwards. The reCAPTCHA v2 and
+> hCaptcha examples point at the vendors' own demo pages and work as written;
+> the rest carry placeholder site keys for you to fill in.
 
 ## The SDK itself
 
