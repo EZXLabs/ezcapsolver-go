@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 
 	"github.com/EZXLabs/ezcapsolver-go"
@@ -48,7 +49,13 @@ func main() {
 	}
 	defer session.Close()
 
-	client, err := ezcapsolver.NewClient(ezcapsolver.WithClientKey("YOUR_API_KEY"))
+	// Show the SDK's logs, down to every step of the flow. Lower the level to
+	// ezcapsolver.LevelTrace to add request and response bodies.
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	client, err := ezcapsolver.NewClient(
+		ezcapsolver.WithClientKey("YOUR_API_KEY"),
+		ezcapsolver.WithLogger(logger),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}
