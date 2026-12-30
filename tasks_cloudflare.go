@@ -3,6 +3,7 @@ package ezcapsolver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 )
 
 // Cloudflare5sTask clears a Cloudflare five-second interstitial.
@@ -91,7 +92,8 @@ const (
 	// builds the first flow payload.
 	CloudflareStepFirstScript CloudflareStep = 2
 	// CloudflareStepFirstFlow is step 3: it reads the reply to the first flow
-	// payload and names the Turnstile page to load.
+	// payload and names the Turnstile page to load. An empty TurnPageURL means
+	// the page embeds no Turnstile: go straight to step 8.
 	CloudflareStepFirstFlow CloudflareStep = 3
 	// CloudflareStepTurnstileScript is step 4: it reads a Turnstile page and
 	// builds its first flow payload. The challenge and the standalone Turnstile
@@ -106,13 +108,18 @@ const (
 	// CloudflareStepClickPayload is step 7: the click payload, for when the
 	// reply to the big-array payload asks for one.
 	//
-	// Run it when that reply is at least 12 000 characters long, waiting a
-	// second first, and send the reply to its payload on to step 8 in place of
-	// the big-array one. A shorter reply goes straight to step 8.
+	// Run it when that reply is at least 12 000 characters long, waiting about
+	// a second first, and send the reply to its payload on to step 8 in place
+	// of the big-array one. A shorter reply goes straight to step 8.
 	CloudflareStepClickPayload CloudflareStep = 7
 	// CloudflareStepSmallFlow is step 8: the small-array payload of a challenge
 	// page, or the token of a standalone Turnstile challenge. Tell it whether
 	// step 7 ran with [CloudflareTask.IsClick].
+	//
+	// On a challenge page with a Turnstile, first wait until 3 seconds have
+	// passed since you started loading the challenge script, or 4 seconds when
+	// step 7 ran. A challenge page without a Turnstile sends only the payloads
+	// of steps 2 and 3.
 	CloudflareStepSmallFlow CloudflareStep = 8
 	// CloudflareStepFinalSubmit is step 9: the form a challenge page submits at
 	// the end of its flow.
@@ -188,8 +195,8 @@ type CloudflareJsdPage struct {
 //
 //   - Lookups: step 1 names the browser to present, step 10 the Turnstile
 //     version.
-//   - A challenge page runs steps 2 to 9, step 7 only when Cloudflare asks for
-//     a click.
+//   - A challenge page runs steps 2 to 9: steps 4 to 7 only when step 3 names a
+//     Turnstile page, and step 7 only when Cloudflare asks for a click.
 //   - A standalone Turnstile challenge runs steps 4 to 8, step 7 likewise, and
 //     step 8 returns the token. Its step 4 sends Action and Cdata, an empty
 //     string for one the widget does not set, in place of
@@ -197,10 +204,15 @@ type CloudflareJsdPage struct {
 //     FirstFlowData5sPayload and Script5sPayload.
 //   - A JSD or precursor page runs step 11.
 //
+// Post the EncodePayload of steps 2, 4, 6 and 7, and of step 8 on a challenge
+// page, as the bytes its base64 stands for, with the content type
+// application/octet-stream. Step 9's form and step 11's submission go as text.
+//
 // Each field names the steps that send it. A field left unset is not sent, so
 // every step keeps its exact wire shape. Action, Cdata, OkToken, IsClick and
 // IsPrecursor are pointers because some steps send them empty or false; set
-// them with [Ptr].
+// them with [Ptr]. Step 6 sends ServerTimingDesc and Status even when they are
+// empty.
 type CloudflareTask struct {
 	// Step is the step to run. Required; leaving it zero sends
 	// [CloudflareStepUAVersion], the step every flow starts with.
@@ -257,11 +269,14 @@ type CloudflareTask struct {
 	TurnstileFirstFlowDataPayload json.RawMessage `json:"turnstile_first_flow_data_payload,omitzero"`
 	// PngBase64 is the image at `png_url`, base64-encoded (step 6).
 	PngBase64 string `json:"png_base64,omitzero"`
+	// ServerTimingDesc is the `desc` of that image's `Server-Timing` header, an
+	// empty string when it has none (step 6).
+	ServerTimingDesc string `json:"server_timing_desc,omitzero"`
 	// OkToken is the `cf-chl-peek` header of `token_url`, an empty string when
 	// it is absent (step 6).
 	OkToken *string `json:"ok_token,omitzero"`
-	// Status is `status_` followed by the HTTP status code of `status_url`
-	// (step 6).
+	// Status is the `cf-chl-request-receipt` header of `status_url`, an empty
+	// string when it is absent (step 6).
 	Status string `json:"status,omitzero"`
 	// TurnstileScriptPayload is the opaque state step 4 returned (steps 6, 8).
 	TurnstileScriptPayload json.RawMessage `json:"turnstile_script_payload,omitzero"`
@@ -293,7 +308,14 @@ func (t CloudflareTask) MarshalJSON() ([]byte, error) {
 	if normalized.Step == 0 {
 		normalized.Step = CloudflareStepUAVersion
 	}
-	return marshalWithExtra(normalized, t.Extra)
+	extra := t.Extra
+	if normalized.Step == CloudflareStepBigArrayPayload {
+		// Step 6 takes what the probes answered, an empty string included, which
+		// omitzero drops. A value the task sets still wins over these.
+		extra = map[string]any{"server_timing_desc": "", "status": ""}
+		maps.Copy(extra, t.Extra)
+	}
+	return marshalWithExtra(normalized, extra)
 }
 
 var (

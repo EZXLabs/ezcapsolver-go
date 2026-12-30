@@ -65,7 +65,7 @@ func TestOnlyVersionsWithAPresetAreAccepted(t *testing.T) {
 		{"Chrome/131.0.0.0", "chrome_131"},
 		{"Chrome/144.0.0.0", "chrome_144"},
 		{windowsChrome153, "chrome_153"},
-		{"Chrome/158.0.0.0", "chrome_158"},
+		{"Chrome/159.0.0.0", "chrome_159"},
 	} {
 		preset, err := mustProfile(t, testCase.userAgent).tlsPreset()
 		if err != nil || preset != testCase.want {
@@ -73,7 +73,7 @@ func TestOnlyVersionsWithAPresetAreAccepted(t *testing.T) {
 		}
 	}
 
-	for _, unsupported := range []string{"Chrome/120.0.0.0", "Chrome/143.0.0.0", "Chrome/159.0.0.0"} {
+	for _, unsupported := range []string{"Chrome/120.0.0.0", "Chrome/143.0.0.0", "Chrome/160.0.0.0"} {
 		if _, err := mustProfile(t, unsupported).tlsPreset(); !errors.Is(err, ErrDataDome) {
 			t.Errorf("%q has no preset, got %v", unsupported, err)
 		}

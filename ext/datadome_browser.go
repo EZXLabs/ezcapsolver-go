@@ -32,7 +32,7 @@ const (
 const (
 	legacyChromePreset = 131
 	oldestChromePreset = 144
-	newestChromePreset = 158
+	newestChromePreset = 159
 )
 
 // header is one request header. Headers travel as a slice because Chrome sends

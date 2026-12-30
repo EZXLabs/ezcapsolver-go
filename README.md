@@ -540,7 +540,9 @@ fmt.Println("token:", solved.Solution.Token)
 
 The service never visits the site here. Each step answers with what to request next, your own client sends that request, and its reply goes into a following step. Send those requests with the headers step 1 returns, from a client whose TLS fingerprint matches that browser. All steps share `CloudflareTask` and are selected by `Step`, which is required:
 
-- A challenge page runs steps 2 to 9, step 7 only when the reply to step 6's payload is at least 12 000 characters long. Step 8 sends `IsClick` to say whether step 7 ran.
+- A challenge page runs steps 2 to 9: steps 4 to 7 only when step 3 names a Turnstile page, and step 7 only when the reply to step 6's payload is at least 12 000 characters long. Step 8 sends `IsClick` to say whether step 7 ran.
+- Wait about a second before step 7. On a challenge page with a Turnstile, also wait before step 8 until 3 seconds have passed since you started loading the challenge script, or 4 seconds when step 7 ran. A standalone Turnstile needs no wait before step 8.
+- The payloads the steps return are base64: post the bytes they stand for, as `application/octet-stream`. Step 9's form and step 11's submission go as text.
 - A standalone Turnstile challenge runs step 10, then steps 4 to 8 the same way, and step 8 returns the token. Step 4 sends `Action` and `Cdata` together, an empty string for one the widget does not set.
 - A JSD or precursor page takes step 11.
 

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 
 	"github.com/EZXLabs/ezcapsolver-go"
-	"github.com/EZXLabs/ezcapsolver-go/ext/internal/cloudflare"
 )
 
 // Errors of the Cloudflare workflows. An API call they make fails with the error
@@ -16,9 +15,8 @@ import (
 // refusal's code.
 var (
 	// ErrCloudflare reports a run that cannot go on: an unusable website
-	// address, a page or a step answer missing what the next step needs, a page
-	// or script redirect pointing off the site, or a submission Cloudflare did
-	// not accept.
+	// address, a page or a step answer missing what the next step needs, or a
+	// submission Cloudflare did not accept.
 	ErrCloudflare = errors.New("ext: cloudflare workflow failed")
 
 	// ErrCloudflareBrowserRequest reports a request through the caller's
@@ -48,18 +46,6 @@ type CloudflareBrowser struct {
 	SecChUaPlatformVersion string
 }
 
-// identity is the browser in the form the header sets take.
-func (b CloudflareBrowser) identity() cloudflare.Identity {
-	return cloudflare.Identity{
-		UserAgent:              b.UserAgent,
-		SecChUa:                b.SecChUa,
-		SecChUaFullVersion:     b.SecChUaFullVersion,
-		SecChUaFullVersionList: b.SecChUaFullVersionList,
-		AcceptLanguage:         b.AcceptLanguage,
-		SecChUaPlatformVersion: b.SecChUaPlatformVersion,
-	}
-}
-
 // CloudflareClearance is what clearing a Cloudflare challenge leaves behind.
 type CloudflareClearance struct {
 	// Cookies are the cookies the session holds for the page, `cf_clearance`
@@ -67,8 +53,9 @@ type CloudflareClearance struct {
 	// once, the first one is kept.
 	Cookies map[string]string
 	// Body is the body of the response to the final submission of a challenge
-	// page. It is empty for a JSD challenge, and when that submission answered
-	// with a redirect.
+	// page; when that submission answered with a redirect, the response headers
+	// as a JSON object instead, `location` among them. It is empty for a JSD
+	// challenge.
 	Body string
 	// Browser is the browser the run presented itself as. The cookies are tied
 	// to it: send these headers, with a matching TLS fingerprint and from the
@@ -98,9 +85,6 @@ type Cloudflare struct {
 	browser *kept[CloudflareBrowser]
 	// turnstileVersion is the Turnstile version (`now_version`) step 10 named.
 	turnstileVersion *kept[string]
-	// challengesOrigin is where standalone Turnstile pages are loaded from;
-	// tests point it at a local server.
-	challengesOrigin string
 }
 
 // NewCloudflare returns the Cloudflare workflows of client.
@@ -109,7 +93,6 @@ func NewCloudflare(client *ezcapsolver.EzCapSolverClient) *Cloudflare {
 		client:           client,
 		browser:          newKept[CloudflareBrowser](),
 		turnstileVersion: newKept[string](),
-		challengesOrigin: cloudflare.ChallengesOrigin,
 	}
 }
 
