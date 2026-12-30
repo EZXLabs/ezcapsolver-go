@@ -1,14 +1,19 @@
-package cloudflare
-
-// A reader for JSON5, the JavaScript literal syntax a challenge page writes its
-// options in: unquoted keys, single-quoted strings, hexadecimal numbers,
-// comments and trailing commas.
+// Package json5 reads JSON5, the JavaScript literal syntax a Cloudflare
+// challenge page writes its options in: unquoted keys, single-quoted strings,
+// hexadecimal numbers, comments and trailing commas.
 //
 // The options travel on to the service as compact JSON, written exactly as the
 // reference flow's json.dumps(separators=(",", ":"), allow_nan=False) writes
 // them: keys in source order, every character outside printable ASCII escaped
 // as \uXXXX, integers in decimal and other numbers in Python's shortest repr.
-// No Go JSON5 library keeps the key order, so this reads the text itself.
+// No Go JSON5 library keeps the key order, so this package reads the text
+// itself.
+//
+// A challenge page assigns its options as an object literal inside a script,
+// with more code after it. The reference flow's
+// json5.parse(script, consume_trailing=False) stops where the object ends;
+// [ObjectEnd] finds that end first, so [Parse] only takes the object.
+package json5
 
 import (
 	"errors"
@@ -26,11 +31,11 @@ import (
 // cannot exhaust the stack.
 const maxDepth = 512
 
-// jsonKind is the type of a decoded value.
-type jsonKind int
+// kind is the type of a decoded value.
+type kind int
 
 const (
-	kindNull jsonKind = iota
+	kindNull kind = iota
 	kindBool
 	kindNumber
 	kindString
@@ -38,38 +43,43 @@ const (
 	kindObject
 )
 
-// jsonValue is one decoded value. Objects keep their members in source order.
-type jsonValue struct {
-	kind jsonKind
+// Value is one decoded value. Objects keep their members in source order.
+type Value struct {
+	kind kind
 	// text is the value of a string, the JSON form of a number, or `true` /
 	// `false`.
 	text string
 	// finite is false for a number JSON cannot hold: Infinity, NaN, or one
 	// that overflows a float.
 	finite  bool
-	items   []jsonValue
-	members []jsonMember
+	items   []Value
+	members []member
 }
 
-// jsonMember is one property of an object.
-type jsonMember struct {
+// member is one property of an object.
+type member struct {
 	key   string
-	value jsonValue
+	value Value
 }
 
-// field returns the value of the object member named key.
-func (v jsonValue) field(key string) (jsonValue, bool) {
+// Text returns the value of a string, and false for a value of another kind.
+func (v Value) Text() (string, bool) { return v.text, v.kind == kindString }
+
+// Field returns the value of the object member named key, and false when there
+// is none.
+func (v Value) Field(key string) (Value, bool) {
 	for _, member := range v.members {
 		if member.key == key {
 			return member.value, true
 		}
 	}
-	return jsonValue{}, false
+	return Value{}, false
 }
 
-// compact writes the value as compact JSON, as Python's json.dumps with
-// separators=(",", ":") and allow_nan=False does.
-func (v jsonValue) compact() (string, error) {
+// Compact writes the value as compact JSON, as Python's json.dumps with
+// separators=(",", ":") and allow_nan=False does. It fails on a number JSON
+// cannot hold.
+func (v Value) Compact() (string, error) {
 	var out strings.Builder
 	if err := v.writeTo(&out); err != nil {
 		return "", err
@@ -78,7 +88,7 @@ func (v jsonValue) compact() (string, error) {
 }
 
 // writeTo appends the compact JSON of the value to out.
-func (v jsonValue) writeTo(out *strings.Builder) error {
+func (v Value) writeTo(out *strings.Builder) error {
 	switch v.kind {
 	case kindNull:
 		out.WriteString("null")
@@ -156,27 +166,27 @@ func writeASCIIString(out *strings.Builder, value string) {
 	out.WriteByte('"')
 }
 
-// parseJSON5 reads source, which must hold exactly one JSON5 value, comments
-// and whitespace aside.
-func parseJSON5(source string) (jsonValue, error) {
-	reader := json5Reader{source: source}
-	reader.skipSpace()
-	value, err := reader.value(0)
+// Parse reads source, which must hold exactly one JSON5 value, comments and
+// whitespace aside.
+func Parse(source string) (Value, error) {
+	r := reader{source: source}
+	r.skipSpace()
+	value, err := r.value(0)
 	if err != nil {
-		return jsonValue{}, err
+		return Value{}, err
 	}
-	if err := reader.skipSpaceChecked(); err != nil {
-		return jsonValue{}, err
+	if err := r.skipSpaceChecked(); err != nil {
+		return Value{}, err
 	}
-	if reader.position < len(source) {
-		return jsonValue{}, reader.fail("unexpected text after the value")
+	if r.position < len(source) {
+		return Value{}, r.fail("unexpected text after the value")
 	}
 	return value, nil
 }
 
 // DecodeString decodes a quoted JavaScript string literal into its value.
 func DecodeString(literal string) (string, error) {
-	value, err := parseJSON5(literal)
+	value, err := Parse(literal)
 	if err == nil && value.kind != kindString {
 		err = errors.New("not a string")
 	}
@@ -186,8 +196,79 @@ func DecodeString(literal string) (string, error) {
 	return value.text, nil
 }
 
-// json5Reader walks a JSON5 text.
-type json5Reader struct {
+// ObjectEnd returns the index just past the `}` that closes the object literal
+// source starts with.
+//
+// Braces inside string literals and comments do not count. It reports false
+// when source does not start with `{` or the object never closes.
+func ObjectEnd(source string) (int, bool) {
+	if !strings.HasPrefix(source, "{") {
+		return 0, false
+	}
+	depth := 0
+	for index := 0; index < len(source); index++ {
+		switch source[index] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return index + 1, true
+			}
+		case '\'', '"':
+			closing, ok := closingQuote(source, index)
+			if !ok {
+				return 0, false
+			}
+			index = closing
+		case '/':
+			switch {
+			case strings.HasPrefix(source[index:], "//"):
+				// A line comment runs to the end of its line.
+				end := strings.IndexByte(source[index+2:], '\n')
+				if end < 0 {
+					return 0, false
+				}
+				index += 2 + end
+			case strings.HasPrefix(source[index:], "/*"):
+				// A block comment runs to its `*/`; land on the closing `/`.
+				end := strings.Index(source[index+2:], "*/")
+				if end < 0 {
+					return 0, false
+				}
+				index += 2 + end + 1
+			}
+		}
+	}
+	return 0, false
+}
+
+// closingQuote returns the index of the quote that closes the string literal
+// opened at start.
+//
+// A backslash escapes whatever follows it, and a CRLF as a whole: that is a
+// line continuation, which the decoder drops. A raw line break ends the search,
+// since a JavaScript string cannot hold one.
+func closingQuote(source string, start int) (int, bool) {
+	quote := source[start]
+	for index := start + 1; index < len(source); index++ {
+		switch source[index] {
+		case '\\':
+			if strings.HasPrefix(source[index+1:], "\r\n") {
+				index++
+			}
+			index++
+		case '\n', '\r':
+			return 0, false
+		case quote:
+			return index, true
+		}
+	}
+	return 0, false
+}
+
+// reader walks a JSON5 text.
+type reader struct {
 	source   string
 	position int
 	// broken is a comment that never closed, reported by the next check.
@@ -195,12 +276,12 @@ type json5Reader struct {
 }
 
 // fail is an error at the current position.
-func (r *json5Reader) fail(problem string) error {
+func (r *reader) fail(problem string) error {
 	return fmt.Errorf("%s at offset %d", problem, r.position)
 }
 
 // peek returns the character at the current position, and its width.
-func (r *json5Reader) peek() (rune, int) {
+func (r *reader) peek() (rune, int) {
 	if r.position >= len(r.source) {
 		return utf8.RuneError, 0
 	}
@@ -208,7 +289,7 @@ func (r *json5Reader) peek() (rune, int) {
 }
 
 // skipSpace moves past whitespace and comments.
-func (r *json5Reader) skipSpace() {
+func (r *reader) skipSpace() {
 	for r.position < len(r.source) {
 		rest := r.source[r.position:]
 		switch {
@@ -238,18 +319,18 @@ func (r *json5Reader) skipSpace() {
 
 // skipSpaceChecked moves past whitespace and comments, reporting a comment
 // that never closed.
-func (r *json5Reader) skipSpaceChecked() error {
+func (r *reader) skipSpaceChecked() error {
 	r.skipSpace()
 	return r.broken
 }
 
 // value reads one value, depth levels inside arrays and objects.
-func (r *json5Reader) value(depth int) (jsonValue, error) {
+func (r *reader) value(depth int) (Value, error) {
 	if r.broken != nil {
-		return jsonValue{}, r.broken
+		return Value{}, r.broken
 	}
 	if depth > maxDepth {
-		return jsonValue{}, r.fail("nested too deeply")
+		return Value{}, r.fail("nested too deeply")
 	}
 	character, _ := r.peek()
 	switch {
@@ -259,7 +340,7 @@ func (r *json5Reader) value(depth int) (jsonValue, error) {
 		return r.array(depth)
 	case character == '"' || character == '\'':
 		text, err := r.quoted()
-		return jsonValue{kind: kindString, text: text}, err
+		return Value{kind: kindString, text: text}, err
 	case character == '+' || character == '-' || character == '.' || isDigit(character) ||
 		character == 'I' || character == 'N':
 		return r.number()
@@ -267,25 +348,25 @@ func (r *json5Reader) value(depth int) (jsonValue, error) {
 	word := r.identifier()
 	switch word {
 	case "true", "false":
-		return jsonValue{kind: kindBool, text: word}, nil
+		return Value{kind: kindBool, text: word}, nil
 	case "null":
-		return jsonValue{kind: kindNull}, nil
+		return Value{kind: kindNull}, nil
 	case "":
 		if r.position >= len(r.source) {
-			return jsonValue{}, r.fail("unexpected end of text")
+			return Value{}, r.fail("unexpected end of text")
 		}
-		return jsonValue{}, r.fail(fmt.Sprintf("unexpected character %q", character))
+		return Value{}, r.fail(fmt.Sprintf("unexpected character %q", character))
 	}
-	return jsonValue{}, r.fail(fmt.Sprintf("unexpected word %q", word))
+	return Value{}, r.fail(fmt.Sprintf("unexpected word %q", word))
 }
 
 // object reads an object. A repeated key keeps its first place and takes the
 // last value, as a JavaScript object literal does.
-func (r *json5Reader) object(depth int) (jsonValue, error) {
+func (r *reader) object(depth int) (Value, error) {
 	r.position++ // {
-	object := jsonValue{kind: kindObject}
+	object := Value{kind: kindObject}
 	if err := r.skipSpaceChecked(); err != nil {
-		return jsonValue{}, err
+		return Value{}, err
 	}
 	if r.consume('}') {
 		return object, nil
@@ -293,31 +374,31 @@ func (r *json5Reader) object(depth int) (jsonValue, error) {
 	for {
 		key, err := r.key()
 		if err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		if err := r.skipSpaceChecked(); err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		if !r.consume(':') {
-			return jsonValue{}, r.fail("expected `:` after a key")
+			return Value{}, r.fail("expected `:` after a key")
 		}
 		r.skipSpace()
 		item, err := r.value(depth + 1)
 		if err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		object.set(key, item)
 		if err := r.skipSpaceChecked(); err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		if r.consume('}') {
 			return object, nil
 		}
 		if !r.consume(',') {
-			return jsonValue{}, r.fail("expected `,` or `}` in an object")
+			return Value{}, r.fail("expected `,` or `}` in an object")
 		}
 		if err := r.skipSpaceChecked(); err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		if r.consume('}') {
 			return object, nil
@@ -326,22 +407,22 @@ func (r *json5Reader) object(depth int) (jsonValue, error) {
 }
 
 // set stores a member, in place when the key is already there.
-func (v *jsonValue) set(key string, item jsonValue) {
+func (v *Value) set(key string, item Value) {
 	for index := range v.members {
 		if v.members[index].key == key {
 			v.members[index].value = item
 			return
 		}
 	}
-	v.members = append(v.members, jsonMember{key: key, value: item})
+	v.members = append(v.members, member{key: key, value: item})
 }
 
 // array reads an array.
-func (r *json5Reader) array(depth int) (jsonValue, error) {
+func (r *reader) array(depth int) (Value, error) {
 	r.position++ // [
-	array := jsonValue{kind: kindArray}
+	array := Value{kind: kindArray}
 	if err := r.skipSpaceChecked(); err != nil {
-		return jsonValue{}, err
+		return Value{}, err
 	}
 	if r.consume(']') {
 		return array, nil
@@ -349,20 +430,20 @@ func (r *json5Reader) array(depth int) (jsonValue, error) {
 	for {
 		item, err := r.value(depth + 1)
 		if err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		array.items = append(array.items, item)
 		if err := r.skipSpaceChecked(); err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		if r.consume(']') {
 			return array, nil
 		}
 		if !r.consume(',') {
-			return jsonValue{}, r.fail("expected `,` or `]` in an array")
+			return Value{}, r.fail("expected `,` or `]` in an array")
 		}
 		if err := r.skipSpaceChecked(); err != nil {
-			return jsonValue{}, err
+			return Value{}, err
 		}
 		if r.consume(']') {
 			return array, nil
@@ -371,7 +452,7 @@ func (r *json5Reader) array(depth int) (jsonValue, error) {
 }
 
 // consume moves past expected when it comes next.
-func (r *json5Reader) consume(expected byte) bool {
+func (r *reader) consume(expected byte) bool {
 	if r.position < len(r.source) && r.source[r.position] == expected {
 		r.position++
 		return true
@@ -380,7 +461,7 @@ func (r *json5Reader) consume(expected byte) bool {
 }
 
 // key reads an object key: a string, or an identifier name.
-func (r *json5Reader) key() (string, error) {
+func (r *reader) key() (string, error) {
 	if character, _ := r.peek(); character == '"' || character == '\'' {
 		return r.quoted()
 	}
@@ -398,7 +479,7 @@ func (r *json5Reader) key() (string, error) {
 
 // identifier reads a run of plain identifier characters, escapes not allowed:
 // the words true, false and null.
-func (r *json5Reader) identifier() string {
+func (r *reader) identifier() string {
 	start := r.position
 	for {
 		character, width := r.peek()
@@ -411,7 +492,7 @@ func (r *json5Reader) identifier() string {
 
 // identifierName reads an ECMAScript identifier name, `\uXXXX` escapes
 // included, or nothing when none starts here.
-func (r *json5Reader) identifierName() (string, error) {
+func (r *reader) identifierName() (string, error) {
 	var name strings.Builder
 	for {
 		character, width := r.peek()
@@ -444,7 +525,7 @@ func (r *json5Reader) identifierName() (string, error) {
 }
 
 // quoted reads a single- or double-quoted string.
-func (r *json5Reader) quoted() (string, error) {
+func (r *reader) quoted() (string, error) {
 	quote := r.source[r.position]
 	r.position++
 	var text strings.Builder
@@ -472,7 +553,7 @@ func (r *json5Reader) quoted() (string, error) {
 }
 
 // escape reads the escape sequence after a backslash into text.
-func (r *json5Reader) escape(text *strings.Builder) error {
+func (r *reader) escape(text *strings.Builder) error {
 	character, width := r.peek()
 	if width == 0 {
 		return r.fail("unterminated string")
@@ -519,7 +600,7 @@ func (r *json5Reader) escape(text *strings.Builder) error {
 
 // unicodeEscape reads the four hex digits of a `\u` escape into text, joining a
 // surrogate pair. A lone surrogate, which Go text cannot hold, becomes U+FFFD.
-func (r *json5Reader) unicodeEscape(text *strings.Builder) error {
+func (r *reader) unicodeEscape(text *strings.Builder) error {
 	unit, err := r.hex(4)
 	if err != nil {
 		return err
@@ -543,7 +624,7 @@ func (r *json5Reader) unicodeEscape(text *strings.Builder) error {
 }
 
 // hex reads digits hexadecimal digits.
-func (r *json5Reader) hex(digits int) (uint64, error) {
+func (r *reader) hex(digits int) (uint64, error) {
 	if r.position+digits > len(r.source) {
 		return 0, r.fail("short hexadecimal escape")
 	}
@@ -560,7 +641,7 @@ func (r *json5Reader) hex(digits int) (uint64, error) {
 //
 // An integer keeps its exact value, as Python's int does; anything else is a
 // float, written as Python's repr writes it.
-func (r *json5Reader) number() (jsonValue, error) {
+func (r *reader) number() (Value, error) {
 	start := r.position
 	negative := false
 	if sign := r.source[r.position]; sign == '+' || sign == '-' {
@@ -572,14 +653,14 @@ func (r *json5Reader) number() (jsonValue, error) {
 	case strings.HasPrefix(rest, "Infinity"), strings.HasPrefix(rest, "NaN"):
 		word := r.identifier()
 		if word != "Infinity" && word != "NaN" {
-			return jsonValue{}, r.fail(fmt.Sprintf("unexpected word %q", word))
+			return Value{}, r.fail(fmt.Sprintf("unexpected word %q", word))
 		}
-		return jsonValue{kind: kindNumber, text: r.source[start:r.position]}, nil
+		return Value{kind: kindNumber, text: r.source[start:r.position]}, nil
 	case strings.HasPrefix(rest, "0x"), strings.HasPrefix(rest, "0X"):
 		r.position += 2
 		digits := r.run(isHexDigit)
 		if digits == "" {
-			return jsonValue{}, r.fail("hexadecimal number without digits")
+			return Value{}, r.fail("hexadecimal number without digits")
 		}
 		value, _ := new(big.Int).SetString(digits, 16)
 		if negative {
@@ -590,7 +671,7 @@ func (r *json5Reader) number() (jsonValue, error) {
 
 	integer := r.run(isDigit)
 	if len(integer) > 1 && integer[0] == '0' {
-		return jsonValue{}, r.fail("number with a leading zero")
+		return Value{}, r.fail("number with a leading zero")
 	}
 	fraction, exponent := "", ""
 	isFloat := false
@@ -599,7 +680,7 @@ func (r *json5Reader) number() (jsonValue, error) {
 		fraction = r.run(isDigit)
 	}
 	if integer == "" && fraction == "" {
-		return jsonValue{}, r.fail("number without digits")
+		return Value{}, r.fail("number without digits")
 	}
 	if r.position < len(r.source) && (r.source[r.position] == 'e' || r.source[r.position] == 'E') {
 		isFloat = true
@@ -609,7 +690,7 @@ func (r *json5Reader) number() (jsonValue, error) {
 			r.position++
 		}
 		if r.run(isDigit) == "" {
-			return jsonValue{}, r.fail("exponent without digits")
+			return Value{}, r.fail("exponent without digits")
 		}
 		exponent = "e" + r.source[mark:r.position]
 	}
@@ -629,7 +710,7 @@ func (r *json5Reader) number() (jsonValue, error) {
 		parsed = -parsed
 	}
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
-		return jsonValue{}, r.fail("invalid number")
+		return Value{}, r.fail("invalid number")
 	}
 	if math.IsInf(parsed, 0) {
 		return r.finishNumber(r.source[start:r.position], false)
@@ -638,15 +719,15 @@ func (r *json5Reader) number() (jsonValue, error) {
 }
 
 // finishNumber checks that the number ends here, and returns it.
-func (r *json5Reader) finishNumber(text string, finite bool) (jsonValue, error) {
+func (r *reader) finishNumber(text string, finite bool) (Value, error) {
 	if character, width := r.peek(); width > 0 && (isIdentifierPart(character) || character == '.') {
-		return jsonValue{}, r.fail(fmt.Sprintf("unexpected character %q after a number", character))
+		return Value{}, r.fail(fmt.Sprintf("unexpected character %q after a number", character))
 	}
-	return jsonValue{kind: kindNumber, text: text, finite: finite}, nil
+	return Value{kind: kindNumber, text: text, finite: finite}, nil
 }
 
 // run reads the characters that satisfy accepts.
-func (r *json5Reader) run(accepts func(rune) bool) string {
+func (r *reader) run(accepts func(rune) bool) string {
 	start := r.position
 	for r.position < len(r.source) && accepts(rune(r.source[r.position])) {
 		r.position++

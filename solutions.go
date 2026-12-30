@@ -192,10 +192,14 @@ type CloudflareSolution struct {
 	Payload json.RawMessage `json:"payload"`
 	// EncodePayload is the body to post next, or the token on step 8 of a
 	// standalone Turnstile challenge (steps 2, 4, 6, 7, 8, 9, 11).
+	//
+	// The payloads of steps 2, 4, 6 and 7, and of step 8 on a challenge page,
+	// are base64: post the bytes they stand for.
 	EncodePayload string `json:"encodePayload"`
 	// FirstFlowURL is where the challenge flow payloads are posted (step 2).
 	FirstFlowURL string `json:"first_flow_url"`
-	// TurnPageURL is the Turnstile page to load next (step 3).
+	// TurnPageURL is the Turnstile page to load next, empty when the challenge
+	// page embeds none (step 3).
 	TurnPageURL string `json:"turnPageUrl"`
 	// SecondFlowURL is where the Turnstile flow payloads are posted (step 4).
 	SecondFlowURL string `json:"second_flow_url"`
@@ -203,7 +207,8 @@ type CloudflareSolution struct {
 	TurnstileCH string `json:"TurnstilecH"`
 	// TokenURL is the probe whose `cf-chl-peek` header step 6 takes (step 5).
 	TokenURL string `json:"token_url"`
-	// StatusURL is the probe whose HTTP status step 6 takes (step 5).
+	// StatusURL is the probe whose `cf-chl-request-receipt` header step 6 takes
+	// (step 5).
 	StatusURL string `json:"status_url"`
 	// Socket reports whether the challenge flow found socket support (step 5).
 	Socket bool `json:"socket"`

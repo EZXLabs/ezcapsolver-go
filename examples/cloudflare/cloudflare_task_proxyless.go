@@ -13,8 +13,9 @@
 //  1. Steps 1 and 10 return the browser to impersonate and the Turnstile path
 //     version. Run them again when a later step reports either unsupported.
 //  2. Load the Turnstile page, built from that version and the site key, and
-//     send it to step 4. Post its EncodePayload to SecondFlowURL, with
-//     TurnstileCH as the `cf-chl` header.
+//     send it to step 4. Post the bytes its EncodePayload stands for (it is
+//     base64) to SecondFlowURL as application/octet-stream, with TurnstileCH as
+//     the `cf-chl` header.
 //  3. Step 5 reads the reply and names three probes. Fetch them, then step 6
 //     builds the big-array payload; post it the same way.
 //  4. A reply of 12 000 characters or more needs step 7's click payload, whose
@@ -60,11 +61,15 @@ const (
 	firstFlowReply = "reply_to_the_step_4_payload"
 	// pngB64 is the image at PngURL, base64-encoded.
 	pngB64 = "base64_encoded_png"
+	// serverTimingDesc is the `desc` of the image's `Server-Timing` header; an
+	// empty string when it has none.
+	serverTimingDesc = ""
 	// okToken is the `cf-chl-peek` header of TokenURL; an empty string when it
 	// is absent.
 	okToken = ""
-	// probeStatus is `status_` followed by the HTTP status code of StatusURL.
-	probeStatus = "status_200"
+	// probeStatus is the `cf-chl-request-receipt` header of StatusURL; an empty
+	// string when it is absent.
+	probeStatus = ""
 	// bigArrayReply is the reply to posting step 6's payload.
 	bigArrayReply = "reply_to_the_step_6_payload"
 	// clickReply is the reply to posting step 7's payload.
@@ -115,8 +120,8 @@ func main() {
 	if !ok {
 		log.Fatal("step 4 left out part of the Turnstile script")
 	}
-	// Post script.EncodePayload to this URL, with script.TurnstileCH as the
-	// `cf-chl` header.
+	// Post the bytes script.EncodePayload stands for (base64-decode it) to this
+	// URL, with script.TurnstileCH as the `cf-chl` header.
 	fmt.Printf("Flow URL:   %s\n", script.SecondFlowURL)
 
 	// Step 5: what to probe before the big-array payload.
@@ -130,7 +135,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	// Fetch PngURL, TokenURL and StatusURL for the next three values.
+	// Fetch PngURL, TokenURL and StatusURL for the next four values.
 	fmt.Printf("Image:      %s\n", probes.Solution.PngURL)
 
 	// Step 6: the big-array payload, posted the same way as step 4's.
@@ -138,6 +143,7 @@ func main() {
 		Step:                          ezcapsolver.CloudflareStepBigArrayPayload,
 		TurnstileFirstFlowDataPayload: probes.Solution.Payload,
 		PngBase64:                     pngB64,
+		ServerTimingDesc:              serverTimingDesc,
 		OkToken:                       ezcapsolver.Ptr(okToken),
 		Status:                        probeStatus,
 		TurnstileScriptPayload:        script.Payload,

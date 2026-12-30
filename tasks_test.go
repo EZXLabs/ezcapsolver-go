@@ -267,8 +267,9 @@ func TestRequestModelFieldNames(t *testing.T) {
 				},
 				TurnstileFirstFlowDataPayload: json.RawMessage(`{"s":5}`),
 				PngBase64:                     "cG5n",
+				ServerTimingDesc:              "?proto=TCP",
 				OkToken:                       Ptr("peek"),
-				Status:                        "status_200",
+				Status:                        "receipt",
 				TurnstileScriptPayload:        json.RawMessage(`{"s":4}`),
 				BigArrayResponse:              "big-array-reply",
 				BigArrayPayload:               json.RawMessage(`{"s":6}`),
@@ -311,8 +312,9 @@ func TestRequestModelFieldNames(t *testing.T) {
 				},
 				"turnstile_first_flow_data_payload": map[string]any{"s": float64(5)},
 				"png_base64":                        "cG5n",
+				"server_timing_desc":                "?proto=TCP",
 				"ok_token":                          "peek",
-				"status":                            "status_200",
+				"status":                            "receipt",
 				"turnstile_script_payload":          map[string]any{"s": float64(4)},
 				"big_array_response":                "big-array-reply",
 				"big_array_payload":                 map[string]any{"s": float64(6)},
@@ -541,8 +543,9 @@ func TestRequiredEnumsFallBackToTheirDefault(t *testing.T) {
 // TestCloudflareStepsSendOnlyTheirOwnFields covers the steps that share
 // CloudflareTask: each one sends its own fields and nothing of the others.
 //
-// It also guards why Action, Cdata, OkToken and IsPrecursor are pointers: those
-// steps send them empty or false, which omitzero would drop from a plain field.
+// It also guards why Action, Cdata, OkToken and IsPrecursor are pointers, and
+// why step 6 adds its two header fields back: those steps send them empty or
+// false, which omitzero would drop from a plain field.
 func TestCloudflareStepsSendOnlyTheirOwnFields(t *testing.T) {
 	cases := []struct {
 		name string
@@ -574,22 +577,35 @@ func TestCloudflareStepsSendOnlyTheirOwnFields(t *testing.T) {
 			},
 		},
 		{
-			name: "step 6 sends an empty ok_token when the probe had none",
+			name: "step 6 sends what the probes answered, even when it is empty",
 			task: CloudflareTask{
 				Step:                          CloudflareStepBigArrayPayload,
 				TurnstileFirstFlowDataPayload: json.RawMessage(`"probes"`),
 				PngBase64:                     "cG5n",
 				OkToken:                       Ptr(""),
-				Status:                        "status_200",
 				TurnstileScriptPayload:        json.RawMessage(`"script"`),
 			},
 			want: map[string]any{
 				"step":                              float64(6),
 				"turnstile_first_flow_data_payload": "probes",
 				"png_base64":                        "cG5n",
+				"server_timing_desc":                "",
 				"ok_token":                          "",
-				"status":                            "status_200",
+				"status":                            "",
 				"turnstile_script_payload":          "script",
+			},
+		},
+		{
+			name: "step 6 keeps the headers the probes had",
+			task: CloudflareTask{
+				Step:             CloudflareStepBigArrayPayload,
+				ServerTimingDesc: "?proto=TCP",
+				Extra:            map[string]any{"status": "receipt"},
+			},
+			want: map[string]any{
+				"step":               float64(6),
+				"server_timing_desc": "?proto=TCP",
+				"status":             "receipt",
 			},
 		},
 		{

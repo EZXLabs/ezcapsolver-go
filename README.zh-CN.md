@@ -536,7 +536,9 @@ fmt.Println("token:", solved.Solution.Token)
 
 这个任务里服务端不访问目标站点。每一步告诉你下一个要发的请求，由你自己的客户端发出，再把响应交给后面的步骤。这些请求要带上第 1 步返回的请求头，客户端的 TLS 指纹也要和那个浏览器一致。所有步骤共用 `CloudflareTask`，靠必填的 `Step` 区分：
 
-- challenge 页面走第 2 到 9 步；第 6 步载荷的响应达到 12000 个字符时才需要第 7 步，第 8 步要用 `IsClick` 说明第 7 步是否跑过。
+- challenge 页面走第 2 到 9 步；第 3 步给出 Turnstile 页面时才走第 4 到 7 步，第 6 步载荷的响应达到 12000 个字符时才需要第 7 步，第 8 步要用 `IsClick` 说明第 7 步是否跑过。
+- 第 7 步之前先等 1 秒左右。challenge 页面带 Turnstile 时，第 8 步之前还要等到从开始加载 challenge 脚本算起满 3 秒，跑过第 7 步则要满 4 秒；独立 Turnstile 的第 8 步之前不用等。
+- 各步返回的载荷是 base64：提交时发送解码后的原始字节，类型为 `application/octet-stream`。第 9 步的表单和第 11 步的提交内容按文本发送。
 - 独立 Turnstile challenge 先走第 10 步，再按同样的规则走第 4 到 8 步，第 8 步返回 token。第 4 步要同时发 `Action` 和 `Cdata`，组件没设置的传空字符串。
 - JSD 或 precursor 页面走第 11 步。
 
