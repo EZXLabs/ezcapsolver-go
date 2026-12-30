@@ -43,7 +43,7 @@ type DataDomeChallenge struct {
 	// Required.
 	//
 	// Its Chrome/<major> version also selects the TLS fingerprint, so it must
-	// name a Chrome release with a fingerprint preset: 131, or 144 to 158.
+	// name a Chrome release with a fingerprint preset: 131, or 144 to 159.
 	UserAgent string
 	// Proxy carries every browser-side request, such as
 	// `http://user:pass@host:port`. Empty means a direct connection.

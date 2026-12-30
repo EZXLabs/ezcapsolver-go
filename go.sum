@@ -1,5 +1,5 @@
-github.com/EZXLabs/lkrequest-go v0.3.0 h1:FA+5A6592uV9eEPMAFowH20URIJyhsLDHebNyGQjBW4=
-github.com/EZXLabs/lkrequest-go v0.3.0/go.mod h1:H/ff2+iNTwB4bqMMnxr+pwq10rF4THe9gUXrd6aCT+k=
+github.com/EZXLabs/lkrequest-go v0.3.1 h1:3uih9VEEMtgYyta7YgSOiYd2WoBR2ZzL7PBRAdup2to=
+github.com/EZXLabs/lkrequest-go v0.3.1/go.mod h1:H/ff2+iNTwB4bqMMnxr+pwq10rF4THe9gUXrd6aCT+k=
 github.com/ebitengine/purego v0.10.0 h1:QIw4xfpWT6GWTzaW5XEKy3HXoqrJGx1ijYHzTF0/ISU=
 github.com/ebitengine/purego v0.10.0/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
