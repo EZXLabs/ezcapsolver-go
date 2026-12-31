@@ -16,6 +16,9 @@ package ext
 //     header fields.
 //   - postToEz runs a step through the client, and its answer's required method
 //     checks that it holds the fields the next step needs.
+//   - isSitePath keeps the addresses a challenge page names on the page's site,
+//     and scrawlJsdPage follows its redirect only within the site; the
+//     reference flow requests them wherever they point.
 //
 // cloudflare_workflow.md describes the flows, and where they differ from the
 // reference flow on purpose.
@@ -513,6 +516,21 @@ func pageError(format string, arguments ...any) error {
 	return fmt.Errorf("%w: challenge page: "+format, append([]any{ErrCloudflare}, arguments...)...)
 }
 
+// isSitePath reports whether an address a challenge page names is a path on
+// the page's own site.
+//
+// The flow appends both addresses to the site as text, so each must start with
+// a single `/`. Anything else moves the address off the site: `@host` turns the
+// site into userinfo, `.suffix` or `suffix` extends its host, and `:port`
+// changes its port. A leading `//` or `/\` would name another host to any URL
+// resolver, such as a browser's, and so would one hidden behind a tab or a
+// newline, which URL parsers drop.
+func isSitePath(address string) bool {
+	return strings.HasPrefix(address, "/") &&
+		!strings.HasPrefix(address, "//") && !strings.HasPrefix(address, `/\`) &&
+		!strings.ContainsAny(address, "\t\n\r")
+}
+
 // scrape5sFirstPage reads a challenge page into the main_body the steps take
 // (`scrape_5s_first_page`).
 //
@@ -560,7 +578,8 @@ func scrape5sFirstPage(html, domainFull string) (*ezcapsolver.CloudflareMainBody
 	// options object. The reference flow searches the whole script from there, so
 	// a word boundary sees the text before it. That text is always the "}" that
 	// closes the object, which no word character is, so searching the rest on its
-	// own finds the same match.
+	// own finds the same match. The address must be a path on the page's own
+	// site; see isSitePath.
 	readAddress := func(pattern *regexp.Regexp, what string) (string, error) {
 		addressMatch := pattern.FindStringSubmatch(script[optionsEnd:])
 		if addressMatch == nil {
@@ -572,6 +591,9 @@ func scrape5sFirstPage(html, domainFull string) (*ezcapsolver.CloudflareMainBody
 		}
 		if address == "" {
 			return "", pageError("%s is empty", what)
+		}
+		if !isSitePath(address) {
+			return "", pageError("%s is not a path on the site", what)
 		}
 		return address, nil
 	}
@@ -663,8 +685,8 @@ func pageOrigin(domainFull string) (string, error) {
 //
 // The parameters are read by fixed markers rather than a parser, as the
 // reference flow does, so the same pages pass and fail. main.js answers with a
-// redirect to the script itself, which is followed. domain is the page's
-// scheme://netloc.
+// redirect to the script itself, which is followed when it stays on the page's
+// site. domain is the page's scheme://netloc.
 func (r *cloudflareRun) scrawlJsdPage(
 	ctx context.Context, pageHTML, domain string, isPrecursor bool,
 ) (*ezcapsolver.CloudflareJsdPage, error) {
@@ -739,6 +761,14 @@ func (r *cloudflareRun) scrawlJsdPage(
 	if err != nil {
 		return nil, fmt.Errorf("%w: the %s script redirect %q is not a valid URL: %w",
 			ErrCloudflare, scriptKind, location, err)
+	}
+	// Follow only a redirect that stays on the page's site: one anywhere else
+	// could aim the session at any host, internal ones included, and hand what
+	// answers to step 11. Comparing text needs no second URL parser to agree
+	// with lkrequest's: whatever authority a parser reads, it ends no later than
+	// the slash after domain, which both addresses share.
+	if !strings.HasPrefix(redirectURL, domain+"/") {
+		return nil, fmt.Errorf("%w: the %s script redirects off the site's origin", ErrCloudflare, scriptKind)
 	}
 	redirectedResponse, err := getScriptResponse(redirectURL)
 	if err != nil {
@@ -864,10 +894,10 @@ func withoutFragment(address string) string {
 // the page again and call this again.
 //
 // Errors match [ErrCloudflare] when the run cannot go on: an unusable
-// websiteURL, a page or a step answer missing what the next step needs, or a
-// submission Cloudflare did not accept; and [ErrCloudflareBrowserRequest] when a
-// request through session fails. An API call fails with the error the client
-// returned, as from
+// websiteURL, a page or a step answer missing what the next step needs, a page
+// or script redirect pointing off the site, or a submission Cloudflare did not
+// accept; and [ErrCloudflareBrowserRequest] when a request through session
+// fails. An API call fails with the error the client returned, as from
 // [ezcapsolver.EzCapSolverClient.SyncSolveCloudFlareTaskProxyless]: a retired
 // browser comes back as an [*ezcapsolver.APIError] with the code
 // Cloudflare_UA_NOT_SUPPORTED. Canceling ctx ends the run.

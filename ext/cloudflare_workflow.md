@@ -29,8 +29,8 @@ read side by side:
   caller's session, and the browser every request presents), and the methods
   that keep and renew the answers of steps 1 and 10.
 - Then come the reference methods, from `getSupportUaVersion` to
-  `solveTurnstileChallenge`, with `cloudflareAnswer`, `hasErrorCode()` and
-  `pageError()` around `postToEz`. `SolveChallenge` and
+  `solveTurnstileChallenge`, with `cloudflareAnswer`, `hasErrorCode()`,
+  `pageError()` and `isSitePath()` around `postToEz`. `SolveChallenge` and
   `SolveTurnstileChallenge` stand where the reference flow's
   `solve_cloudflare_challenge` and `solve_turnstile` do.
 
@@ -115,6 +115,14 @@ bug.
 - Canceling the call's context ends the run, also in the middle of a wait or a
   probe that would otherwise be retried.
 - `get_iframe_token` is not ported: the reference flow never calls it.
+- Requests stay on the page's site. The script address and the history path a
+  challenge page names must be paths on the site (`isSitePath()`), and the
+  `main.js` redirect of a JSD page is followed only when it leads to the
+  page's own `scheme://netloc`; anything else fails the run before the request
+  is sent. The reference flow appends the script address to the site as text
+  and follows the redirect anywhere, so a hostile page can aim the caller's
+  session at another host, an internal one included, and the reply goes on to
+  step 2 or 11. Keep these checks when you follow a new reference version.
 - Error messages are the SDK's own. Task fields go out in `CloudflareTask`
   order, which JSON ignores.
 
@@ -179,9 +187,11 @@ Keep to these rules:
 
 The workflows have no tests: they follow the reference flow, which changes
 often, and tests of its headers, steps and waits would fail with every new
-version.
+version. `cloudflare_workflow_test.go` only checks what the SDK adds: that
+requests stay on the page's site.
 
-CI still formats, vets, lints and builds this package, so a change must pass:
+CI still formats, vets, lints, tests and builds this package, so a change must
+pass:
 
 ```bash
 gofmt -l . && go vet ./... && staticcheck ./... && go test -race ./...
