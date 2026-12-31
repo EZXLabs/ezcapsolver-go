@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -339,6 +340,26 @@ func TestAnUnusableChallengeFailsBeforeAnyRequest(t *testing.T) {
 	} {
 		if _, err := ext.SolveDataDomeChallenge(t.Context(), w.client(), challenge); !errors.Is(err, ext.ErrDataDome) {
 			t.Errorf("%s: err = %v, want ErrDataDome", name, err)
+		}
+	}
+}
+
+func TestAnUnusableProxyStaysOutOfTheError(t *testing.T) {
+	w := newWorld(t)
+	for _, proxy := range []string{
+		"http://someuser:12345@127.0.0.1:badport",
+		"http://127.0.0.1:8080:someuser:12345",
+		// lkrequest would take someuser for the host and 12345 for the port.
+		"http://someuser:12345/x@127.0.0.1:8080",
+	} {
+		_, err := ext.SolveDataDomeChallenge(t.Context(), w.client(), &ext.DataDomeChallenge{
+			TargetURL: w.server.URL, UserAgent: userAgent, Proxy: proxy,
+		})
+		if !errors.Is(err, ext.ErrDataDome) {
+			t.Fatalf("%s: err = %v, want ErrDataDome", proxy, err)
+		}
+		if strings.Contains(err.Error(), "someuser") || strings.Contains(err.Error(), "12345") {
+			t.Errorf("the error leaked the proxy: %v", err)
 		}
 	}
 }
