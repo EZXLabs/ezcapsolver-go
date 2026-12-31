@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -91,9 +90,9 @@ func buildHTTPClient(config ClientConfig) (*http.Client, error) {
 	}
 	cloned := transport.Clone()
 	if config.proxy != "" {
-		proxyURL, err := url.Parse(config.proxy)
+		proxyURL, err := parseProxyURL(config.proxy)
 		if err != nil {
-			return nil, fmt.Errorf("%w: SDK proxy URL is not parseable: %w", ErrConfig, err)
+			return nil, err
 		}
 		cloned.Proxy = http.ProxyURL(proxyURL)
 	}

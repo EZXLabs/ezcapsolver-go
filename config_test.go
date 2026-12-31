@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,70 @@ func TestInvalidSettingsAreRejected(t *testing.T) {
 			t.Errorf("got %q", client.Config().AsyncBaseURL)
 		}
 	})
+}
+
+// TestInvalidProxyErrorHidesCredentials checks that a rejected proxy URL does
+// not end up in the error, which callers usually log.
+func TestInvalidProxyErrorHidesCredentials(t *testing.T) {
+	cases := []struct {
+		name  string
+		proxy string
+	}{
+		{"bad port", "http://someuser:739154@proxy.example.com:badport"},
+		{"control character", "http://someuser:739154@proxy.example.com:8080\n"},
+		{"unescaped caret", "http://someuser:739154^@proxy.example.com:8080"},
+		{"unescaped slash", "http://someuser:739154/x@proxy.example.com:8080"},
+		{"unescaped hash", "http://someuser:739154#x@proxy.example.com:8080"},
+		{"unescaped question mark", "http://someuser:739154?x@proxy.example.com:8080"},
+		{"unescaped at sign and slash", "http://someuser:x@739154/x@proxy.example.com:8080"},
+		{"unescaped slash after a letter", "http://someuser:739154a/x@proxy.example.com:8080"},
+		{"credentials last, http", "http://proxy.example.com:8080:someuser:739154"},
+		{"credentials last, socks5", "socks5://proxy.example.com:1080:someuser:739154"},
+		{"credentials last, no protocol", "192.0.2.10:8080:someuser:739154"},
+		{"no protocol", "someuser:739154@proxy.example.com:8080"},
+		{"no protocol, no credentials", "localhost:8080"},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := NewClient(WithClientKey("key"), WithProxy(testCase.proxy))
+			if !errors.Is(err, ErrConfig) {
+				t.Fatalf("got %v, want a configuration error", err)
+			}
+			for _, secret := range []string{"someuser", "739154", "proxy.example.com"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("the error leaked %q: %v", secret, err)
+				}
+			}
+			// A caller can unwrap the error too, and this one holds the whole URL.
+			var parseError *url.Error
+			if errors.As(err, &parseError) {
+				t.Errorf("the error still wraps the parse failure: %v", parseError)
+			}
+		})
+	}
+}
+
+// TestUsableProxiesAreAccepted checks that the proxy check rejects nothing that
+// net/http can dial.
+func TestUsableProxiesAreAccepted(t *testing.T) {
+	for _, proxy := range []string{
+		"http://proxy.example.com",
+		"http://proxy.example.com:8080/",
+		"https://someuser:hunter2@proxy.example.com:8443",
+		"socks5://someuser:hunter2@127.0.0.1:1080",
+		"http://someuser@proxy.example.com:8080",
+		"http://someuser:p%40ss%2Fword%23@proxy.example.com:8080",
+		"http://[::1]:8080",
+		"http://[fe80::1%25lo0]:8080",
+		"socks5://::1:1080",
+		"http://:8080",
+		"//127.0.0.1:8080",
+	} {
+		if _, err := NewClient(WithClientKey("key"), WithProxy(proxy)); err != nil {
+			t.Errorf("%s: %v", proxy, err)
+		}
+	}
 }
 
 // TestOptionsOverrideIndividually checks that setting one option leaves the
