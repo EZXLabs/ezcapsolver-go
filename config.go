@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -169,11 +170,45 @@ func (c ClientConfig) validate() error {
 		return fmt.Errorf("%w: base URLs must not be empty", ErrConfig)
 	}
 	if c.proxy != "" {
-		if _, err := url.Parse(c.proxy); err != nil {
-			return fmt.Errorf("%w: SDK proxy URL is not parseable: %w", ErrConfig, err)
+		if _, err := parseProxyURL(c.proxy); err != nil {
+			return err
 		}
 	}
 	return c.Polling.validate()
+}
+
+// parseProxyURL parses the SDK proxy URL.
+//
+// The error neither quotes the URL nor wraps the reason [url.Parse] gives: both
+// can carry the password. In host:port:username:password, everything after the
+// first colon is reported as an invalid port.
+func parseProxyURL(proxy string) (*url.URL, error) {
+	parsed, err := url.Parse(proxy)
+	if err != nil || !hasProxyHost(parsed) {
+		return nil, fmt.Errorf(
+			"%w: SDK proxy URL is not valid; use protocol://username:password@host:port "+
+				"and percent-encode special characters in the credentials",
+			ErrConfig,
+		)
+	}
+	return parsed, nil
+}
+
+// hasProxyHost reports whether the host and port of a parsed proxy URL really
+// are its host and port. [url.Parse] also accepts malformed URLs that leave a
+// username or a numeric password there, and a failed dial prints both.
+func hasProxyHost(parsed *url.URL) bool {
+	if parsed.Host == "" {
+		return false // No protocol, as in username:password@host:port.
+	}
+	if strings.Contains(parsed.Path+parsed.RawQuery+parsed.Fragment, "@") {
+		return false // An unescaped /, ? or # cut the credentials short.
+	}
+	// Only an IPv6 address has colons in it. Any other host with one is what is
+	// left of host:port:username:password.
+	host := parsed.Hostname()
+	_, err := netip.ParseAddr(host)
+	return err == nil || !strings.Contains(host, ":")
 }
 
 // builder accumulates what [Option] values set before [NewClient] validates it.

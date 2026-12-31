@@ -206,6 +206,10 @@ func openBrowser(challenge *DataDomeChallenge) (*browser, error) {
 	if err != nil {
 		return nil, err
 	}
+	if credentialsCutShort(challenge.Proxy) {
+		return nil, fmt.Errorf("%w: Proxy is not usable: percent-encode special characters in its credentials",
+			ErrDataDome)
+	}
 	client, err := lkrequest.NewClientBuilder().
 		SetPreset(preset).
 		SetTimeoutTotal(uint64(browserRequestTimeout.Milliseconds())).
@@ -317,6 +321,23 @@ func parseURL(address, what string) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: %s %q needs a scheme and a host", ErrDataDome, what, address)
 	}
 	return parsed, nil
+}
+
+// credentialsCutShort reports whether an unescaped character in the credentials
+// of a proxy URL ended its host part early.
+//
+// lkrequest then takes the username for the host and the digits the password
+// starts with for the port, and names both when the connection fails.
+func credentialsCutShort(proxy string) bool {
+	scheme, rest, _ := strings.Cut(proxy, ":")
+	if scheme = strings.ToLower(scheme); scheme == "http" || scheme == "https" {
+		rest = strings.ReplaceAll(rest, `\`, "/") // lkrequest reads a \ in an http URL as a /.
+	}
+	// The host part ends at the first /, ? or #. An @ after that is the one that
+	// should have ended the credentials.
+	rest = strings.TrimLeft(rest, "/")
+	end := strings.IndexAny(rest, "/?#")
+	return end >= 0 && strings.Contains(rest[end:], "@")
 }
 
 // blocked is the error for a page DataDome serves to a banned visitor.
